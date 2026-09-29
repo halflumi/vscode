@@ -63,6 +63,11 @@ export class Win32UpdateService extends AbstractUpdateService implements IRelaun
 	private readonly setupMutexName: string;
 
 	private get cachePathSync(): string {
+// WODE-START
+		if (this.productService.applicationName === 'wode') {
+			return path.join(tmpdir(), `wode-${this.productService.quality}-${this.productService.target}-${process.arch}`);
+		}
+// WODE-END
 		return path.join(tmpdir(), `vscode-${this.productService.quality}-${this.productService.target}-${process.arch}`);
 	}
 
@@ -90,7 +95,9 @@ export class Win32UpdateService extends AbstractUpdateService implements IRelaun
 		@IApplicationStorageMainService applicationStorageMainService: IApplicationStorageMainService,
 		@IMeteredConnectionService meteredConnectionService: IMeteredConnectionService,
 	) {
-		super(lifecycleMainService, configurationService, environmentMainService, requestService, logService, productService, telemetryService, applicationStorageMainService, meteredConnectionService, true);
+// WODE-START
+		super(lifecycleMainService, configurationService, environmentMainService, requestService, logService, productService, telemetryService, applicationStorageMainService, meteredConnectionService, !!productService.updateUrl);
+// WODE-END
 
 		this.readyMutexName = `${productService.win32MutexName}-ready`;
 		this.updatingMutexName = `${productService.win32MutexName}-updating`;

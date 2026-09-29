@@ -26,6 +26,9 @@ import { IsWebContext } from '../../../../platform/contextkey/common/contextkeys
 import { IOpenerService } from '../../../../platform/opener/common/opener.js';
 import { IProductService } from '../../../../platform/product/common/productService.js';
 import { URI } from '../../../../base/common/uri.js';
+// WODE-START
+import { ContextKeyExpr } from '../../../../platform/contextkey/common/contextkey.js';
+// WODE-END
 
 const workbench = Registry.as<IWorkbenchContributionsRegistry>(WorkbenchExtensions.Workbench);
 
@@ -118,7 +121,9 @@ export class CheckForUpdateAction extends Action2 {
 			title: localize2('checkForUpdates', 'Check for Updates...'),
 			category: { value: product.nameShort, original: product.nameShort },
 			f1: true,
-			precondition: CONTEXT_UPDATE_STATE.isEqualTo(StateType.Idle),
+// WODE-START
+			precondition: product.updateUrl ? CONTEXT_UPDATE_STATE.isEqualTo(StateType.Idle) : ContextKeyExpr.false(),
+// WODE-END
 		});
 	}
 

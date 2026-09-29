@@ -476,15 +476,25 @@ export function packageCopilotExtensionStream(): Stream {
 			.pipe(rename(p => p.dirname = `extensions/copilot/${p.dirname}`))
 	);
 
-	const productionDependencies = getProductionDependencies('extensions/copilot');
-	const dependenciesSrc = productionDependencies.map(d => path.relative(root, d)).map(d => [`${d}/**`, `!${d}/**/{test,tests}/**`]).flat();
-
-	return es.merge(
-		localExtensionsStream,
+// WODE-START
+	// Copilot's recreates SDK directories in node_modules, which may lead to
+	// missing files during this copy, so wait for the build stream to end before copying.
+	const dependenciesStream = es.through();
+	localExtensionsStream.once('end', () => {
+		const productionDependencies = getProductionDependencies('extensions/copilot');
+		const dependenciesSrc = productionDependencies.map(d => path.relative(root, d)).map(d => [`${d}/**`, `!${d}/**/{test,tests}/**`]).flat();
+		const copilotSdkFilter = filter(['**', '!extensions/copilot/node_modules/@github/copilot/sdk/**', '!extensions/copilot/node_modules/@github/copilot/package.json'], { restore: true });
 		gulp.src(dependenciesSrc, { base: '.' })
+			.pipe(copilotSdkFilter)
 			.pipe(util2.cleanNodeModules(path.join(root, 'build', '.moduleignore')))
 			.pipe(util2.cleanNodeModules(path.join(root, 'build', `.moduleignore.${process.platform}`)))
-	).pipe(util2.setExecutableBit(['**/*.sh']));
+			.pipe(copilotSdkFilter.restore)
+			.pipe(dependenciesStream);
+	});
+
+	return es.merge(localExtensionsStream, dependenciesStream)
+		.pipe(util2.setExecutableBit(['**/*.sh']));
+// WODE-END
 }
 
 export function packageMarketplaceExtensionsStream(forWeb: boolean): Stream {

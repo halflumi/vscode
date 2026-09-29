@@ -97,7 +97,10 @@ export function format(fileName: string, text: string) {
 			text = `${head}${edit.newText}${tail}`;
 		});
 
-	return text;
+// WODE-START
+	// Wode markers stay at column zero.
+	return text.replace(/^[\t ]+(\/\/ WODE-(?:START|END))$/gm, '$1');
+// WODE-END
 }
 
 export function verifyFormatting(fileName: string, text: string): boolean {

@@ -162,6 +162,13 @@ export function hygiene(some: NodeJS.ReadWriteStream | string[] | undefined, run
 	const copyrights = es.through(function (file: VinylFileWithLines) {
 		const lines = file.__lines;
 
+// WODE-START
+		// Wode-owned files do not carry the upstream copyright header.
+		if (/^(wode.*|.*Wode)\.ts$/.test(file.basename)) {
+			this.emit('data', file);
+			return;
+		}
+// WODE-END
 		for (let i = 0; i < copyrightHeaderLines.length; i++) {
 			if (lines[i] !== copyrightHeaderLines[i]) {
 				console.error(file.relative + ': Missing or bad copyright statement');

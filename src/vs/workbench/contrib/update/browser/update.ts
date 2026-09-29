@@ -33,6 +33,9 @@ import { IDefaultAccountService } from '../../../../platform/defaultAccount/comm
 import { getInternalOrg } from '../../../../platform/assignment/common/assignment.js';
 import { IVersion, tryParseVersion } from '../common/updateUtils.js';
 import { UpdateGlobalActivityBadgeVisibleContext } from '../common/update.js';
+// WODE-START
+import product from '../../../../platform/product/common/product.js';
+// WODE-END
 
 export const CONTEXT_UPDATE_STATE = new RawContextKey<string>('updateState', StateType.Uninitialized);
 export const MAJOR_MINOR_UPDATE_AVAILABLE = new RawContextKey<boolean>('majorMinorUpdateAvailable', false);
@@ -85,7 +88,9 @@ export function appendUpdateMenuItems(menuId: MenuId, group: string): void {
 			id: 'update.check',
 			title: nls.localize('checkForUpdates', "Check for Updates...")
 		},
-		when: CONTEXT_UPDATE_STATE.isEqualTo(StateType.Idle)
+// WODE-START
+		when: product.updateUrl ? CONTEXT_UPDATE_STATE.isEqualTo(StateType.Idle) : ContextKeyExpr.false()
+// WODE-END
 	});
 
 	MenuRegistry.appendMenuItem(menuId, {

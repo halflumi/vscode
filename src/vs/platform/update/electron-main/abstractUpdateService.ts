@@ -107,6 +107,12 @@ export abstract class AbstractUpdateService extends Disposable implements IUpdat
 
 	protected quality: string | undefined;
 
+// WODE-START
+	private get wodeLocalUpdatesOnly(): boolean {
+		return isWindows && this.productService.applicationName === 'wode' && this.productService.target === 'user' && !this.productService.updateUrl;
+	}
+// WODE-END
+
 	private _state: IInternalUpdateState = { state: State.Uninitialized, deferred: false };
 	protected _overwrite: boolean = false;
 	private _hasCheckedForOverwriteOnQuit: boolean = false;
@@ -203,7 +209,9 @@ export abstract class AbstractUpdateService extends Disposable implements IUpdat
 			return;
 		}
 
-		if (!this.productService.updateUrl || !this.productService.commit) {
+// WODE-START
+		if ((!this.productService.updateUrl && !this.wodeLocalUpdatesOnly) || !this.productService.commit) {
+// WODE-END
 			this.setDisabledPermanently(DisablementReason.MissingConfiguration);
 			this.logService.info('update#ctor - updates are disabled as there is no update URL');
 			return;
@@ -240,7 +248,9 @@ export abstract class AbstractUpdateService extends Disposable implements IUpdat
 		const policyDisablesUpdates = updateModeInspection.policyValue !== undefined && !this.getProductQuality(updateModeInspection.policyValue);
 		const quality = this.getProductQuality(updateMode);
 
-		if (!quality) {
+// WODE-START
+		if (updateMode === 'none' || (!quality && !this.wodeLocalUpdatesOnly)) {
+// WODE-END
 			const reason = policyDisablesUpdates ? DisablementReason.Policy : DisablementReason.ManuallyDisabled;
 
 			// Skip if already disabled for this reason, so a repeated write or policy refresh is a no-op.
@@ -252,13 +262,18 @@ export abstract class AbstractUpdateService extends Disposable implements IUpdat
 			return;
 		}
 
-		if (!this.buildUpdateFeedUrl(quality, this.productService.commit!)) {
+// WODE-START
+		if (!this.wodeLocalUpdatesOnly && !this.buildUpdateFeedUrl(quality!, this.productService.commit!)) {
+// WODE-END
 			this.setDisabledPermanently(DisablementReason.InvalidConfiguration);
 			this.logService.info('update#ctor - updates are disabled as the update URL is badly formed');
 			return;
 		}
 
-		this.quality = quality;
+// WODE-START
+		// Keep feed-based checks disabled while allowing the installer state machine.
+		this.quality = this.wodeLocalUpdatesOnly ? undefined : quality;
+// WODE-END
 
 		// Move to Idle so one-time platform init (which may resume a pending update) can act; it requires Idle.
 		if (this.state.type === StateType.Disabled || this.state.type === StateType.Uninitialized) {
@@ -312,6 +327,12 @@ export abstract class AbstractUpdateService extends Disposable implements IUpdat
 
 	private scheduleAccordingToMode(updateMode: 'none' | 'manual' | 'start' | 'default'): void {
 		this.scheduler.clear();
+
+// WODE-START
+		if (this.wodeLocalUpdatesOnly) {
+			return;
+		}
+// WODE-END
 
 		if (updateMode === 'manual') {
 			this.logService.info('update#ctor - manual checks only; automatic updates are disabled by user preference');

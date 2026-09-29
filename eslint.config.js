@@ -3009,4 +3009,11 @@ export default defineConfig(
 		rules: {
 			'local/code-no-new-javascript-files': 'error',
 		},
-	});
+	},
+// WODE-START
+	{
+		files: ['**/wode*.ts', '**/*Wode.ts'],
+		rules: { 'header/header': 'off' },
+	},
+// WODE-END
+);
