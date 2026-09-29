@@ -1687,6 +1687,10 @@ export class ChatResponseModel extends Disposable implements IChatResponseModel 
 			&& currentUsage.outputBuffer === usage.outputBuffer
 			&& currentUsage.copilotCredits === usage.copilotCredits
 			&& currentUsage.sessionCopilotCredits === usage.sessionCopilotCredits
+// WODE-START
+			&& currentUsage.actualModelId === usage.actualModelId
+			&& equals(currentUsage.contextUsage, usage.contextUsage)
+// WODE-END
 			&& equals(currentUsage.promptTokenDetails, usage.promptTokenDetails)
 			&& equals(currentUsage.modelTotals, usage.modelTotals);
 	}
@@ -1827,6 +1831,9 @@ export class ChatResponseModel extends Disposable implements IChatResponseModel 
 			copilotCredits: this.usage?.copilotCredits,
 			modelTotals: this.usage?.modelTotals,
 			sessionCopilotCredits: this.usage?.sessionCopilotCredits,
+// WODE-START
+			contextUsage: this.usage?.contextUsage,
+// WODE-END
 			elapsedMs: this.elapsedMs ?? (this.completedAt ? Math.max(0, this.completedAt - this.confirmationAdjustedTimestamp.get()) : undefined),
 		} satisfies WithDefinedProps<Omit<ISerializableChatResponseData, 'timestamp'>>;
 	}
@@ -1933,6 +1940,9 @@ interface ISerializableChatResponseData {
 	copilotCredits?: number;
 	modelTotals?: readonly IChatUsageModelTotal[];
 	sessionCopilotCredits?: number;
+// WODE-START
+	contextUsage?: IChatUsage['contextUsage'];
+// WODE-END
 	elapsedMs?: number;
 }
 
@@ -3063,6 +3073,9 @@ export class ChatModel extends Disposable implements IChatModel {
 					copilotCredits: raw.copilotCredits,
 					modelTotals: raw.modelTotals,
 					sessionCopilotCredits: raw.sessionCopilotCredits,
+// WODE-START
+					contextUsage: raw.contextUsage,
+// WODE-END
 				});
 			}
 			if (raw.usedContext) { // @ulugbekna: if this's a new vscode sessions, doc versions are incorrect anyway?

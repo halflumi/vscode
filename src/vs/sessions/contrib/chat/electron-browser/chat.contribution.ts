@@ -14,7 +14,6 @@ import { IAgentHostByokLmHandler } from '../../../../platform/agentHost/common/a
 import { IAgentHostConnectionsService } from '../../../../platform/agentHost/common/agentHostConnectionsService.js';
 import { buildExternalOpenSessionLinkUri, parseOpenSessionLinkChatId, parseOpenSessionLinkTurnId, parseOpenSessionLinkUri } from '../../../../platform/agentHost/common/openSessionLink.js';
 import { IConfigurationService } from '../../../../platform/configuration/common/configuration.js';
-import { AgentHostByokLmHandler } from '../../../../workbench/contrib/chat/browser/agentSessions/agentHost/agentHostByokLmHandler.js';
 import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../../workbench/common/contributions.js';
 import { ISessionsManagementService } from '../../../services/sessions/common/sessionsManagement.js';
 import { ISessionsService } from '../../../services/sessions/browser/sessionsService.js';
@@ -39,6 +38,9 @@ import { findSessionForOpenSessionLink } from '../browser/openSessionLinkOpener.
 import { IInstantiationService } from '../../../../platform/instantiation/common/instantiation.js';
 import { AgentsWindowWorkspaceHandoff } from '../browser/agentsWindowWorkspaceHandoff.js';
 import { SessionsWorkspaceSelectionTelemetry } from '../../sessions/browser/sessionsWorkspaceSelectionTelemetry.js';
+// WODE-START
+import { WodeAgentHostByokLmHandler } from '../../../../workbench/contrib/chat/browser/agentSessions/agentHost/wodeAgentHostByokLmHandler.js';
+// WODE-END
 
 export class SelectAgentsFolderContribution extends Disposable implements IWorkbenchContribution {
 
@@ -331,4 +333,6 @@ registerWorkbenchContribution2(SessionsCopilotConfigSlashSubmitHandlerContributi
 // handler here lets the Agents window serve BYOK too — necessary when it is the
 // only window connected to the node host. Lazily instantiated when the node host
 // resolves it via `AgentHostClientByokLmChannel`.
-registerSingleton(IAgentHostByokLmHandler, AgentHostByokLmHandler, InstantiationType.Delayed);
+// WODE-START
+registerSingleton(IAgentHostByokLmHandler, WodeAgentHostByokLmHandler, InstantiationType.Delayed);
+// WODE-END

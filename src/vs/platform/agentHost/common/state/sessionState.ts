@@ -232,6 +232,10 @@ export interface UsageInfoMeta {
 	 * `promptTokenDetails`.
 	 */
 	contextAttribution?: IContextAttributionData;
+// WODE-START
+	/** Live conversation occupancy and the SDK's effective prompt/compaction budget, not per-call billing. */
+	contextUsage?: { readonly usedTokens: number; readonly tokenLimit: number };
+// WODE-END
 	/**
 	 * Per-model token totals accumulated across every model call in the turn,
 	 * including calls made by subagents and the summarization call a compaction
@@ -472,6 +476,16 @@ export function readUsageInfoMeta(usage: UsageInfo | undefined): UsageInfoMeta {
 	if (contextAttribution) {
 		result.contextAttribution = contextAttribution;
 	}
+// WODE-START
+	const contextUsage = meta['contextUsage'];
+	if (contextUsage && typeof contextUsage === 'object') {
+		const { usedTokens, tokenLimit } = contextUsage as Record<string, unknown>;
+		if (typeof usedTokens === 'number' && Number.isFinite(usedTokens) && usedTokens >= 0
+			&& typeof tokenLimit === 'number' && Number.isFinite(tokenLimit) && tokenLimit > 0) {
+			result.contextUsage = { usedTokens, tokenLimit };
+		}
+	}
+// WODE-END
 	const turnTokenTotals = readTurnTokenTotals(meta['turnTokenTotals']);
 	if (turnTokenTotals) {
 		result.turnTokenTotals = turnTokenTotals;
@@ -545,6 +559,11 @@ export function hasReportedUsage(usage: UsageInfo | undefined): boolean {
 		return true;
 	}
 	const meta = readUsageInfoMeta(usage);
+// WODE-START
+	if (meta.contextUsage) {
+		return true;
+	}
+// WODE-END
 	// Negative totals are treated as absent, matching how credits are read for display.
 	return (typeof meta.copilotUsage?.totalNanoAiu === 'number' && meta.copilotUsage.totalNanoAiu >= 0)
 		// A report can carry only the session total — a compaction billed while no turn

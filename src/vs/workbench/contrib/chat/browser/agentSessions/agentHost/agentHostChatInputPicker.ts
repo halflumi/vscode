@@ -62,6 +62,11 @@ import { getCompactCodicon } from '../../chatIcons.js';
 import { IChatPhoneInputPresenter } from '../../widget/input/chatPhoneInputPresenter.js';
 import { AGENT_HOST_PERMISSIONS_SETTINGS_QUERY, createModePickerModeItems, createModePickerPermissionsItems, getModePermissionsPickerAccessibilityProvider, getModePermissionsPickerOptions, getModePickerAriaLabel, getPermissionLevelBadge, IModePickerPermissions, IModePickerTrigger, isWellKnownAutoApproveSchema, MODE_PERMISSIONS_PICKER_OPEN_ATTRIBUTE, renderModePickerTrigger, shouldCombineModeAndPermissions } from './agentHostModePickerPresentation.js';
 import { IPreferencesService } from '../../../../../services/preferences/common/preferences.js';
+// WODE-START
+import type { IHoverWidget } from '../../../../../../base/browser/ui/hover/hover.js';
+import { Emitter, Event } from '../../../../../../base/common/event.js';
+import { wodeCreateCompactionThresholdHover } from '../../widgetHosts/viewPane/wodeCompactionThresholdHover.js';
+// WODE-END
 
 const FILTER_THRESHOLD = 10;
 
@@ -325,6 +330,9 @@ export const WELL_KNOWN_PICKER_PROPERTIES: ReadonlySet<string> = new Set<string>
 	SessionConfigKey.SandboxEnabled,
 	ClaudeSessionConfigKey.PermissionMode,
 	CodexSessionConfigKey.PermissionsPreset,
+// WODE-START
+	SessionConfigKey.WodeCompactionThreshold,
+// WODE-END
 ]);
 
 /**
@@ -381,6 +389,15 @@ export class AgentHostChatInputPicker extends Disposable {
 	private _container: HTMLElement | undefined;
 	private _trigger: HTMLElement | undefined;
 	private _pickerVisible = false;
+// WODE-START
+	private _wodeIsVisible = false;
+	private _wodeCompactionThresholdRenderKey: string | undefined;
+	private readonly _wodeCompactionThresholdHover = this._register(new MutableDisposable<IHoverWidget>());
+	private readonly _wodeCompactionThresholdDelayedHover = this._register(new MutableDisposable<IDisposable>());
+	private readonly _onDidChangeVisibility = this._register(new Emitter<boolean>());
+	readonly onDidChangeVisibility: Event<boolean> = this._onDidChangeVisibility.event;
+	get wodeIsVisible(): boolean { return this._wodeIsVisible; }
+// WODE-END
 	private _initialResolved: { readonly sessionResource: URI; readonly result: ResolveSessionConfigResult } | undefined;
 	private readonly _initialResolveCts = this._registerInitialResolveCts();
 	private readonly _renderDisposables = this._register(new DisposableStore());
@@ -499,6 +516,13 @@ export class AgentHostChatInputPicker extends Disposable {
 	private _reattach(): void {
 		this._hidePicker();
 		this._sessionGeneration++;
+// WODE-START
+		if (this._property === SessionConfigKey.WodeCompactionThreshold) {
+			this._wodeCompactionThresholdRenderKey = undefined;
+			this._wodeCompactionThresholdHover.clear();
+			this._wodeCompactionThresholdDelayedHover.clear();
+		}
+// WODE-END
 		const sessionResource = this._widget.viewModel?.sessionResource;
 		const provisionalBackend = sessionResource ? this._provisional.get(sessionResource) : undefined;
 		const resolution = sessionResource ? resolveAgentHostChatSession(sessionResource, provisionalBackend, this._connectionsService) : undefined;
@@ -590,6 +614,20 @@ export class AgentHostChatInputPicker extends Disposable {
 			return;
 		}
 		const ctx = this._readContext();
+// WODE-START
+		if (this._property === SessionConfigKey.WodeCompactionThreshold) {
+			const wodeRenderKey = this._wodeGetCompactionThresholdRenderKey(ctx);
+			if (wodeRenderKey !== undefined
+				&& wodeRenderKey === this._wodeCompactionThresholdRenderKey
+				&& !!this._trigger
+				&& this._container.contains(this._trigger)) {
+				return;
+			}
+			this._wodeCompactionThresholdRenderKey = wodeRenderKey;
+			this._wodeCompactionThresholdHover.clear();
+			this._wodeCompactionThresholdDelayedHover.clear();
+		}
+// WODE-END
 		if (ctx && this._trigger && this._splitTrigger.value && this._container.contains(this._trigger) && this._getModePickerPermissions()) {
 			this._renderTrigger(this._trigger, ctx.schema, ctx.value, false);
 			return;
@@ -609,7 +647,9 @@ export class AgentHostChatInputPicker extends Disposable {
 		const sessionResource = this._widget.viewModel?.sessionResource;
 		const isStartedSession = !!sessionResource && !isUntitledChatSession(sessionResource);
 		if (!ctx || (isStartedSession && ctx.schema.sessionMutable === false)) {
-			this._container.style.display = 'none';
+// WODE-START
+			this._wodeSetVisible(false);
+// WODE-END
 			this._container.classList.add('agent-host-chat-input-picker-host-hidden');
 			return;
 		}
@@ -618,31 +658,107 @@ export class AgentHostChatInputPicker extends Disposable {
 		// custom AutoApprove schema (e.g. Claude's approval modes), let the
 		// generic-fallback chip lane render it instead.
 		if (this._property === SessionConfigKey.AutoApprove && !isWellKnownAutoApproveSchema(ctx.schema)) {
-			this._container.style.display = 'none';
+// WODE-START
+			this._wodeSetVisible(false);
+// WODE-END
 			this._container.classList.add('agent-host-chat-input-picker-host-hidden');
 			return;
 		}
 		if (this._property === SessionConfigKey.AutoApprove && this._isModePickerCombined()) {
-			this._container.style.display = 'none';
+// WODE-START
+			this._wodeSetVisible(false);
+// WODE-END
 			this._container.classList.add('agent-host-chat-input-picker-host-hidden');
 			return;
 		}
-		this._container.style.display = '';
+// WODE-START
+		this._wodeSetVisible(true);
+// WODE-END
 		this._container.classList.remove('agent-host-chat-input-picker-host-hidden');
 
 		const slot = dom.append(this._container, dom.$('.agent-host-chat-input-picker-slot'));
 		this._renderDisposables.add({ dispose: () => slot.remove() });
 
 		const isReadOnly = !!ctx.schema.readOnly || (isStartedSession && ctx.schema.sessionMutable === false);
-		const trigger = renderPickerTrigger(slot, isReadOnly, this._renderDisposables, () => this._showPicker(trigger).catch(onUnexpectedError), !!this._getModePickerPermissions());
+// WODE-START
+		const isCompactionThreshold = this._property === SessionConfigKey.WodeCompactionThreshold && !isReadOnly;
+		let wodeCompactionThresholdHover: HTMLElement | undefined;
+		const wodeShowCompactionThresholdHover = () => {
+			if (!wodeCompactionThresholdHover) {
+				return;
+			}
+			this._wodeCompactionThresholdHover.value = this._hoverService.showInstantHover({
+				id: 'chat.wodeCompactionThreshold',
+				appearance: { showPointer: true, compact: true },
+				content: wodeCompactionThresholdHover,
+				target: trigger,
+				persistence: { hideOnHover: false, sticky: true },
+				trapFocus: true,
+			}, true);
+		};
+		const trigger = renderPickerTrigger(slot, isReadOnly, this._renderDisposables, () => {
+			if (isCompactionThreshold) {
+				wodeShowCompactionThresholdHover();
+				return;
+			}
+			void this._showPicker(trigger).catch(onUnexpectedError);
+		}, !!this._getModePickerPermissions());
 		this._trigger = trigger;
-		this._renderDisposables.add(this._hoverService.setupDelayedHover(trigger, () => ({
-			content: this._getModePickerPermissions()
-				? trigger.ariaLabel ?? ''
-				: getConfigPickerTriggerHover(this._property, ctx.schema, ctx.value, isReadOnly, this._isSandboxed())
-		})));
+		if (isCompactionThreshold) {
+			wodeCompactionThresholdHover = wodeCreateCompactionThresholdHover(ctx.schema, ctx.value, this._renderDisposables, async item => {
+				this._wodeCompactionThresholdHover.clear();
+				this._hoverService.hideHover(true);
+				await this._confirmAndSetValue(ctx, item);
+			});
+			this._wodeCompactionThresholdDelayedHover.value = this._hoverService.setupDelayedHover(trigger, () => ({
+				id: 'chat.wodeCompactionThreshold',
+				appearance: { showPointer: true, compact: true },
+				content: wodeCompactionThresholdHover!,
+				persistence: { hideOnHover: false },
+				trapFocus: true,
+			}));
+		} else {
+			this._renderDisposables.add(this._hoverService.setupDelayedHover(trigger, () => ({
+				content: this._getModePickerPermissions()
+					? trigger.ariaLabel ?? ''
+					: getConfigPickerTriggerHover(this._property, ctx.schema, ctx.value, isReadOnly, this._isSandboxed())
+			})));
+		}
+// WODE-END
 		this._renderTrigger(trigger, ctx.schema, ctx.value, isReadOnly);
 	}
+
+// WODE-START
+	private _wodeGetCompactionThresholdRenderKey(ctx: { backendSession: URI; schema: SessionConfigPropertySchema; value: unknown | undefined } | undefined): string | undefined {
+		if (!ctx) {
+			return undefined;
+		}
+		const sessionResource = this._widget.viewModel?.sessionResource;
+		return JSON.stringify({
+			sessionResource: sessionResource?.toString(),
+			backendSession: ctx.backendSession.toString(),
+			started: !!sessionResource && !isUntitledChatSession(sessionResource),
+			title: ctx.schema.title,
+			type: ctx.schema.type,
+			enum: ctx.schema.enum,
+			enumLabels: ctx.schema.enumLabels,
+			default: ctx.schema.default,
+			readOnly: ctx.schema.readOnly,
+			sessionMutable: ctx.schema.sessionMutable,
+			value: ctx.value,
+		});
+	}
+
+	private _wodeSetVisible(visible: boolean): void {
+		if (this._container) {
+			this._container.style.display = visible ? '' : 'none';
+		}
+		if (this._wodeIsVisible !== visible) {
+			this._wodeIsVisible = visible;
+			this._onDidChangeVisibility.fire(visible);
+		}
+	}
+// WODE-END
 
 	private _renderTrigger(trigger: HTMLElement, schema: SessionConfigPropertySchema, value: unknown | undefined, isReadOnly: boolean): void {
 		const previous = this._splitTrigger.value;

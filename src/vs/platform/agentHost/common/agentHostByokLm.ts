@@ -111,6 +111,10 @@ export interface IByokLmChatRequest {
 	readonly previousResponseId?: string;
 	readonly reasoningEffort?: string;
 	readonly modelOptions?: Record<string, unknown>;
+// WODE-START
+	/** Copilot request classification used to recognize conversation compaction. */
+	readonly interactionType?: string;
+// WODE-END
 }
 
 export interface IByokLmOutputMessageItem {

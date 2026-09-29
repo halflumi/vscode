@@ -20,7 +20,6 @@ import { Disposable } from '../../../../../../base/common/lifecycle.js';
 import { IConfigurationService } from '../../../../../../platform/configuration/common/configuration.js';
 import { registerWorkbenchContribution2, IWorkbenchContribution, WorkbenchPhase } from '../../../../../common/contributions.js';
 import { AgentHostAllowSignedOutWhenUsableContribution } from './agentHostAllowSignedOutWhenUsableContribution.js';
-import { AgentHostByokLmHandler } from './agentHostByokLmHandler.js';
 import { AgentHostContribution } from './agentHostChatContribution.js';
 import { AgentHostCopilotCliSettingsContribution } from './agentHostCopilotCliSettingsContribution.js';
 import { AgentHostExistingSessionHarnessPickerEnablement } from './agentHostExistingSessionHarnessPickerEnablement.js';
@@ -33,6 +32,9 @@ import { CopilotConfigSlashSubmitHandlerContribution } from './copilotConfigSlas
 import { primeLegacyMigrationStartupSnapshot } from './agentHostLegacyMigration.js';
 import './agentHostSettings.contribution.js';
 import './agentSessionSettings.contribution.js';
+// WODE-START
+import { WodeAgentHostByokLmHandler } from './wodeAgentHostByokLmHandler.js';
+// WODE-END
 
 /**
  * Freezes the legacy-migration setting at startup so enabling it only takes effect
@@ -58,4 +60,6 @@ registerWorkbenchContribution2(AgentHostAllowSignedOutWhenUsableContribution.ID,
 registerWorkbenchContribution2(AgentHostSignedOutModelsNotificationContribution.ID, AgentHostSignedOutModelsNotificationContribution, WorkbenchPhase.AfterRestored);
 registerWorkbenchContribution2(AgentHostSdkSetupNotificationContribution.ID, AgentHostSdkSetupNotificationContribution, WorkbenchPhase.AfterRestored);
 
-registerSingleton(IAgentHostByokLmHandler, AgentHostByokLmHandler, InstantiationType.Delayed);
+// WODE-START
+registerSingleton(IAgentHostByokLmHandler, WodeAgentHostByokLmHandler, InstantiationType.Delayed);
+// WODE-END

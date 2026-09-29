@@ -24,6 +24,16 @@
 	outline: none;
 }
 
+/* WODE-START */
+.chat-context-usage-details .wode-context-usage-request-message {
+	max-width: 360px;
+	margin-bottom: 8px;
+	color: var(--vscode-descriptionForeground);
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+/* WODE-END */
+
 /* Section headers — matching ChatStatusDashboard */
 .chat-context-usage-details div.header {
 	display: flex;

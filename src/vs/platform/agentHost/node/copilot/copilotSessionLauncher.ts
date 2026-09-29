@@ -46,6 +46,10 @@ import { applyConfiguredPromptOverrides } from './prompts/promptOverride.js';
 import { describeSystemMessageConfig, fullSystemPrompt } from './prompts/systemMessage.js';
 import { buildSandboxConfigForSdk, type SandboxConfig } from './sandboxConfigForSdk.js';
 import { CLIENT_TOOL_SEARCH_REFERENCE_NAME, agentHostModelSupportsToolSearch } from './toolSearchDeferral.js';
+// WODE-START
+import { wodeCopilotSessionSchema, wodeDefaultCompactionThreshold, type WodeCompactionThreshold } from '../../common/copilotCompactionWode.js';
+import { SessionConfigKey } from '../../common/sessionConfigKeys.js';
+// WODE-END
 
 export const ThinkingLevelConfigKey = 'thinkingLevel';
 export { ContextSizeConfigKey };
@@ -633,7 +637,10 @@ export class CopilotSessionLauncher implements ICopilotSessionLauncher {
 	async launch(plan: CopilotSessionLaunchPlan, runtime: ICopilotSessionRuntime): Promise<CopilotSessionWrapper> {
 		this._logService.info(`[Copilot:${plan.sessionId}] Preparing SDK session: kind=${plan.kind}, configuration=${runtime.configurationResource.toString()}, chat=${runtime.chatUri.toString()}`);
 		let managedSettingsResolved = false;
-		const config = await this._buildSessionConfig(plan, runtime, () => { managedSettingsResolved = true; });
+// WODE-START
+		const wodeCompactionThreshold = this._configurationService.getEffectiveValue(runtime.configurationResource.toString(), wodeCopilotSessionSchema, SessionConfigKey.WodeCompactionThreshold) ?? wodeDefaultCompactionThreshold;
+		const config = await this._buildSessionConfig(plan, runtime, () => { managedSettingsResolved = true; }, wodeCompactionThreshold);
+// WODE-END
 		const sandboxConfig = () => {
 			if (!managedSettingsResolved) {
 				this._logService.error(`[Copilot:${plan.sessionId}] Copilot runtime did not report its resolved managed settings; continuing with available sandbox configuration`);
@@ -641,7 +648,9 @@ export class CopilotSessionLauncher implements ICopilotSessionLauncher {
 			return this._computeSandboxConfig(runtime.configurationResource.toString());
 		};
 		if (plan.kind === 'create') {
-			return this._createSession(plan, config, sandboxConfig);
+// WODE-START
+			return this._createSession(plan, config, sandboxConfig, wodeCompactionThreshold);
+// WODE-END
 		}
 
 		let fallbackPlan = plan;
@@ -649,7 +658,9 @@ export class CopilotSessionLauncher implements ICopilotSessionLauncher {
 		const session = AgentSession.uri('copilotcli', plan.sessionId);
 		try {
 			const raw = await this._resumeSession(session, plan, config);
-			return this._finalizeSession(raw, sandboxConfig, plan.sessionId, plan.fallback.model?.id);
+// WODE-START
+			return this._finalizeSession(raw, sandboxConfig, plan.sessionId, plan.fallback.model?.id, wodeCompactionThreshold);
+// WODE-END
 		} catch (err) {
 			let resumeError = err;
 			const errCode = getCopilotSdkErrorCode(resumeError);
@@ -661,7 +672,9 @@ export class CopilotSessionLauncher implements ICopilotSessionLauncher {
 				this._logService.warn(`[Copilot:${plan.sessionId}] Stored custom agent '${plan.resolvedAgentName}' was not found; retrying resume without a custom agent`);
 				try {
 					const raw = await this._resumeSession(session, fallbackPlan, fallbackConfig);
-					return this._finalizeSession(raw, sandboxConfig, plan.sessionId, fallbackPlan.fallback.model?.id);
+// WODE-START
+					return this._finalizeSession(raw, sandboxConfig, plan.sessionId, fallbackPlan.fallback.model?.id, wodeCompactionThreshold);
+// WODE-END
 				} catch (retryErr) {
 					resumeError = retryErr;
 					this._logService.warn(`[Copilot:${plan.sessionId}] SDK resumeSession without custom agent failed: code=${getCopilotSdkErrorCode(retryErr)}, message=${getErrorMessage(retryErr)}`);
@@ -682,7 +695,9 @@ export class CopilotSessionLauncher implements ICopilotSessionLauncher {
 				model: fallbackPlan.fallback.model,
 				longContextWindow: fallbackPlan.fallback.longContextWindow,
 				freeLongContext: fallbackPlan.fallback.freeLongContext,
-			}, fallbackConfig, sandboxConfig);
+// WODE-START
+			}, fallbackConfig, sandboxConfig, wodeCompactionThreshold);
+// WODE-END
 			this._sessionOpenTelemetry.sdkResumeFallbackCreated(session);
 			this._logService.info(`[Copilot:${plan.sessionId}] Fallback createSession succeeded`);
 			return wrapper;
@@ -711,7 +726,9 @@ export class CopilotSessionLauncher implements ICopilotSessionLauncher {
 		return this._otelService.withTraceContext(this._otelService.getSessionTraceContext(sessionId, sessionUri), fn);
 	}
 
-	private async _createSession(plan: ICopilotCreateSessionLaunchPlan, config: ResumeSessionConfig, sandboxConfig: () => SandboxConfig): Promise<CopilotSessionWrapper> {
+// WODE-START
+	private async _createSession(plan: ICopilotCreateSessionLaunchPlan, config: ResumeSessionConfig, sandboxConfig: () => SandboxConfig, wodeCompactionThreshold: WodeCompactionThreshold): Promise<CopilotSessionWrapper> {
+// WODE-END
 		const raw = await this._withTraceContext(plan.sessionId, () => plan.client.createSession({
 			...config,
 			sessionId: plan.sessionId,
@@ -722,10 +739,14 @@ export class CopilotSessionLauncher implements ICopilotSessionLauncher {
 			...(plan.resolvedAgentName ? { agent: plan.resolvedAgentName } : {}),
 			workingDirectory: plan.workingDirectory?.fsPath,
 		}));
-		return this._finalizeSession(raw, sandboxConfig, plan.sessionId, plan.model?.id);
+// WODE-START
+		return this._finalizeSession(raw, sandboxConfig, plan.sessionId, plan.model?.id, wodeCompactionThreshold);
+// WODE-END
 	}
 
-	private async _finalizeSession(raw: CopilotSessionWrapper['session'], sandboxConfig: () => SandboxConfig, sessionId: string, modelId: string | undefined): Promise<CopilotSessionWrapper> {
+// WODE-START
+	private async _finalizeSession(raw: CopilotSessionWrapper['session'], sandboxConfig: () => SandboxConfig, sessionId: string, modelId: string | undefined, wodeCompactionThreshold: WodeCompactionThreshold): Promise<CopilotSessionWrapper> {
+// WODE-END
 		try {
 			await this._applyScriptSafety(raw, sessionId);
 			await applySandboxConfig(raw, sandboxConfig(), sessionId, this._logService);
@@ -739,7 +760,9 @@ export class CopilotSessionLauncher implements ICopilotSessionLauncher {
 		if (isGpt56Model(modelId)) {
 			await this._applyVerbosity(raw, 'medium', sessionId);
 		}
-		return new CopilotSessionWrapper(raw, this._logService);
+// WODE-START
+		return new CopilotSessionWrapper(raw, this._logService, wodeCompactionThreshold);
+// WODE-END
 	}
 
 	/**
@@ -844,7 +867,9 @@ export class CopilotSessionLauncher implements ICopilotSessionLauncher {
 		}
 	}
 
-	private async _buildSessionConfig(plan: CopilotSessionLaunchPlan, runtime: ICopilotSessionRuntime, onManagedSettingsResolved: () => void): Promise<ResumeSessionConfig> {
+// WODE-START
+	private async _buildSessionConfig(plan: CopilotSessionLaunchPlan, runtime: ICopilotSessionRuntime, onManagedSettingsResolved: () => void, wodeCompactionThreshold: WodeCompactionThreshold): Promise<ResumeSessionConfig> {
+// WODE-END
 		const plugins = plan.snapshot.plugins;
 		// Synthesize BYOK provider/model config (empty when BYOK is gated off or the
 		// renderer reports no BYOK models), merged into the returned config so both
@@ -1030,7 +1055,13 @@ export class CopilotSessionLauncher implements ICopilotSessionLauncher {
 			// The workspace is required for plan mode to work — without
 			// it, `rpc.plan.read()` returns `path: null` and the SDK
 			// never emits `exit_plan_mode.requested`.
-			infiniteSessions: { enabled: true },
+// WODE-START
+			infiniteSessions: {
+				enabled: true,
+				backgroundCompactionThreshold: Number(wodeCompactionThreshold) / 100,
+				bufferExhaustionThreshold: (Number(wodeCompactionThreshold) + 10) / 100,
+			},
+// WODE-END
 			// Per-session remote export: the client-level `--remote` flag
 			// (enableRemoteSessions) enables the CLI capability, but each
 			// session must opt in via `remoteSession` to actually export

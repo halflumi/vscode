@@ -675,6 +675,9 @@ export function usageInfoToChatUsage(usage: UsageInfo | undefined, modelDisplayN
 		copilotCredits: getCopilotCredits(usage),
 		sessionCopilotCredits: getSessionCopilotCredits(usage),
 		promptTokenDetails: contextAttributionToPromptTokenDetails(usage),
+// WODE-START
+		contextUsage: readUsageInfoMeta(usage).contextUsage,
+// WODE-END
 		modelTotals: turnTokenTotals?.map(total => ({
 			...total,
 			model: modelDisplayNameResolver?.(total.model) ?? total.model,

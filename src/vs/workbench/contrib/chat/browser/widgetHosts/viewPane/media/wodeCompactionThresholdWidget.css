@@ -1,0 +1,67 @@
+.wode-compaction-threshold-widget {
+	display: inline-flex;
+	align-items: center;
+	flex-shrink: 0;
+	font-size: 11px;
+}
+
+.wode-compaction-threshold-widget-hidden {
+	display: none;
+}
+
+.wode-compaction-threshold-picker,
+.wode-compaction-threshold-picker .agent-host-chat-input-picker-slot,
+.wode-compaction-threshold-picker .agent-host-chat-input-picker-slot .action-label {
+	height: 20px;
+}
+
+.wode-compaction-threshold-picker .agent-host-chat-input-picker-slot .action-label {
+	padding: 0 3px;
+	font-size: 11px;
+	color: var(--vscode-descriptionForeground);
+	cursor: pointer;
+}
+
+.wode-compaction-threshold-picker .agent-host-chat-input-picker-slot .action-label::before {
+	content: '/\00a0';
+}
+
+.wode-compaction-threshold-picker .agent-host-chat-input-picker-slot .action-label:hover {
+	background-color: var(--vscode-toolbar-hoverBackground);
+	outline: 1px dashed var(--vscode-toolbar-hoverOutline);
+	outline-offset: -1px;
+}
+
+.wode-compaction-threshold-picker .agent-host-chat-input-picker-slot .action-label:focus {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+}
+
+.wode-compaction-threshold-hover-options {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+}
+
+.wode-compaction-threshold-hover-option {
+	border: 0;
+	border-radius: 3px;
+	padding: 4px 8px;
+	color: var(--vscode-foreground);
+	background: transparent;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.wode-compaction-threshold-hover-option:hover,
+.wode-compaction-threshold-hover-option:focus {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+	background: var(--vscode-list-hoverBackground);
+}
+
+.wode-compaction-threshold-hover-option.selected {
+	color: var(--vscode-list-activeSelectionForeground);
+	background: var(--vscode-list-activeSelectionBackground);
+}

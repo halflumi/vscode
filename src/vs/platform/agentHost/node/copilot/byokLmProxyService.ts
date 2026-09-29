@@ -201,6 +201,11 @@ export class ByokLmProxyService extends LoopbackProxyServer<ByokLmProxyState> im
 		let bridgeRequest;
 		try {
 			bridgeRequest = responsesRequestToBridge(vendor, body);
+// WODE-START
+			if (req.headers['x-interaction-type'] === 'conversation-compaction') {
+				bridgeRequest = { ...bridgeRequest, interactionType: 'conversation-compaction' };
+			}
+// WODE-END
 		} catch (err) {
 			const message = err instanceof ResponsesTranslationError ? err.message : String(err);
 			this._writeJsonError(res, 400, message, 'invalid_request_error');

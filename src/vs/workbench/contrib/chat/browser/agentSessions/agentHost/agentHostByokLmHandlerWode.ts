@@ -1,4 +1,8 @@
-import type { WodeByokLmChatProgress, IByokLmOutputItem } from '../../../../../../platform/agentHost/common/agentHostByokLm.js';
+import type { WodeByokLmChatProgress, IByokLmChatRequest, IByokLmOutputItem } from '../../../../../../platform/agentHost/common/agentHostByokLm.js';
+import { URI } from '../../../../../../base/common/uri.js';
+import type { IFileService } from '../../../../../../platform/files/common/files.js';
+import type { IPathService } from '../../../../../services/path/common/pathService.js';
+import { parseFrontMatter } from '../../../../../../base/common/yaml.js';
 
 import { decodeBase64 } from '../../../../../../base/common/buffer.js';
 import type { IByokLmContentPart } from '../../../../../../platform/agentHost/common/agentHostByokLm.js';
@@ -38,4 +42,47 @@ export function wodeReportOutputProgress(output: readonly IByokLmOutputItem[], p
 			}
 		});
 	}
+}
+
+export async function wodePatchRequest(
+	request: IByokLmChatRequest,
+	fileService: IFileService,
+	pathService: IPathService,
+): Promise<IByokLmChatRequest> {
+	request = await prepareCompactionRequest(request, fileService, pathService);
+	return request;
+}
+
+async function prepareCompactionRequest(request: IByokLmChatRequest, fileService: IFileService, pathService: IPathService): Promise<IByokLmChatRequest> {
+	if (request.interactionType !== 'conversation-compaction') {
+		return request;
+	}
+	const resource = URI.joinPath(pathService.userHome({ preferLocal: true }), '.wode', 'wodi', 'compact.agent.md');
+	const content = await fileService.readFile(resource).catch(() => undefined);
+	if (!content) {
+		return request;
+	}
+	const agent = parseFrontMatter(content.value.toString());
+	if (!agent?.body.trim()) {
+		return request;
+	}
+	const model = agent.getStringValue('model');
+	const separator = model?.indexOf('/') ?? -1;
+	if (model && (separator < 1 || separator === model.length - 1)) {
+		throw new Error('wodi/compact.agent.md model must be a full vendor/[group/]id.');
+	}
+	const last = request.input.at(-1);
+	// Native compaction appends its summary directive after the history; replace only that tail.
+	if (last?.type !== 'message' || last.role !== 'user') {
+		throw new Error('Unexpected compaction request: missing final summary directive.');
+	}
+	return {
+		...request,
+		...(model ? { vendor: model.slice(0, separator), modelId: model.slice(separator + 1) } : {}),
+		instructions: agent.body,
+		input: request.input.slice(0, -1).filter(item => item.type !== 'reasoning'),
+		tools: undefined,
+		previousResponseId: undefined,
+		reasoningEffort: agent.getStringValue('reasoning-effort') ?? request.reasoningEffort,
+	};
 }

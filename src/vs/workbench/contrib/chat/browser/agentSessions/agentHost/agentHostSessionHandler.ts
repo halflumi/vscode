@@ -848,6 +848,9 @@ class AgentHostChatSession extends Disposable implements IChatSession {
 			isTerminalRequest: options?.isTerminalRequest,
 			resume: options?.resume,
 			origin: options?.origin,
+// WODE-START
+			modelId: options?.modelId,
+// WODE-END
 		});
 	}
 }
@@ -3611,6 +3614,10 @@ export class AgentHostSessionHandler extends Disposable implements IChatSessionC
 					&& lastUsage.outputBuffer === usage.outputBuffer
 					&& lastUsage.copilotCredits === usage.copilotCredits
 					&& lastUsage.sessionCopilotCredits === usage.sessionCopilotCredits
+// WODE-START
+					&& lastUsage.actualModelId === usage.actualModelId
+					&& equals(lastUsage.contextUsage, usage.contextUsage)
+// WODE-END
 					&& equals(lastUsage.promptTokenDetails, usage.promptTokenDetails)
 					// A subagent's call leaves the parent's own token counts unchanged, so
 					// without comparing the whole-turn totals its contribution never lands.

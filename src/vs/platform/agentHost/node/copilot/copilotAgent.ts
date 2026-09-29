@@ -103,6 +103,9 @@ import { CopilotSlashCommandProvider } from './copilotSlashCommandProvider.js';
 import { SessionMcpDiscovery } from '../shared/sessionMcpDiscovery.js';
 import { hasClientPluginMcpDefaultCwd, readClientPluginMcpDefaultCwd } from '../../common/meta/clientPluginCustomizationMeta.js';
 import { classifyCopilotClientOperationFailure, CopilotClientStartupConfigChangedError, createCopilotFailureCorrelation, isRecognizedCopilotClientStartupFailure, reportCopilotClientOperationFailure, reportCopilotClientRecovery, reportCopilotClientRecoveryTurn, reportCopilotClientStartup, type CopilotClientOperation, type CopilotClientOperationFailureKind, type ICopilotFailureCorrelation } from './copilotFailureTelemetry.js';
+// WODE-START
+import { wodeCopilotSessionSchema, wodeDefaultCompactionThreshold, type WodeCompactionThreshold } from '../../common/copilotCompactionWode.js';
+// WODE-END
 
 interface ICopilotRuntimeManagedSettingsInput {
 	authInfo?: { type: 'token'; host: string; token: string };
@@ -3468,6 +3471,26 @@ export class CopilotAgent extends Disposable implements IAgent {
 		}
 	}
 
+// WODE-START
+	private _wodeCurrentCompactionThreshold(configurationResource: URI): WodeCompactionThreshold {
+		return this._configurationService.getEffectiveValue(configurationResource.toString(), wodeCopilotSessionSchema, SessionConfigKey.WodeCompactionThreshold) ?? wodeDefaultCompactionThreshold;
+	}
+
+	// The SDK's live options.update excludes infiniteSessions, so threshold changes
+	// must detach and resume the same session with new launch configuration.
+	private async _wodeShouldRefreshCompactionThreshold(entry: CopilotAgentSession, configurationResource: URI): Promise<boolean> {
+		if (entry.wodeAppliedCompactionThreshold === this._wodeCurrentCompactionThreshold(configurationResource) || entry.hasActiveTurn) {
+			return false;
+		}
+		if (await entry.hasRunningDetachedShells()) {
+			return false;
+		}
+		// Re-read after the async shell query so a quick change back to the applied
+		// value, or work that started meanwhile, cannot trigger a stale refresh.
+		return !entry.hasActiveTurn && entry.wodeAppliedCompactionThreshold !== this._wodeCurrentCompactionThreshold(configurationResource);
+	}
+// WODE-END
+
 	private async _resumeTurnOnce(chat: URI, turnId: string, operationContext: URI | IAgentChatContext, senderClientId?: string, clientType = AgentHostClientType.Unknown): Promise<void> {
 		const context = this._resolveChatContext(chat, operationContext);
 		const clientTelemetryContext = URI.isUri(operationContext) ? undefined : operationContext.clientTelemetryContext;
@@ -3479,11 +3502,14 @@ export class CopilotAgent extends Disposable implements IAgent {
 			}
 			const activeClient = this._activeClients.get(current.configurationResource);
 			const currentSnapshot = activeClient ? await activeClient.snapshot(current.chatKey) : undefined;
-			const refreshReason = entry.requiresRestartAfterWorkingDirectoryChange
+// WODE-START
+			const refreshReason = (entry.requiresRestartAfterWorkingDirectoryChange
 				? 'workingDirectoryChanged'
 				: activeClient && currentSnapshot
 					? await activeClient.getRestartReason(entry.appliedSnapshot, current.chatKey, currentSnapshot)
-					: undefined;
+					: undefined)
+				?? (await this._wodeShouldRefreshCompactionThreshold(entry, current.configurationResource) ? 'compactionThresholdChanged' : undefined);
+// WODE-END
 			if (refreshReason) {
 				this._logService.info(`[Copilot:${current.configurationId}] Session configuration changed, refreshing session: operation=resumeTurn, sdkSessionId=${entry.sessionId}, chat=${current.chatKey}, turnId=${turnId}, reason=${refreshReason}`);
 				await this._destroyLiveSession(entry, true);
@@ -4117,9 +4143,13 @@ export class CopilotAgent extends Disposable implements IAgent {
 		// Isolation / branch are contributed by the host (see
 		// AgentService._withHostSessionConfigContributions); this agent only owns its platform
 		// session config (auto-approve / mode / permissions).
-		const values = platformSessionSchema.validateOrDefault(migrateLegacyAutopilotConfig(params.config), {
+// WODE-START
+		// The compaction threshold extends this schema for Copilot only.
+		const values = wodeCopilotSessionSchema.validateOrDefault(migrateLegacyAutopilotConfig(params.config), {
 			[SessionConfigKey.AutoApprove]: 'default' satisfies AutoApproveLevel,
 			[SessionConfigKey.Mode]: 'interactive' satisfies SessionMode,
+			[SessionConfigKey.WodeCompactionThreshold]: wodeDefaultCompactionThreshold,
+// WODE-END
 			// Permissions intentionally omitted — leave unset so auto-approval
 			// falls through to the host-level `permissions` default, and only
 			// materializes on the session once the user hits "Allow in this
@@ -4127,7 +4157,9 @@ export class CopilotAgent extends Disposable implements IAgent {
 		});
 
 		return {
-			schema: platformSessionSchema.toProtocol(),
+// WODE-START
+			schema: wodeCopilotSessionSchema.toProtocol(),
+// WODE-END
 			values,
 		};
 	}
@@ -4256,7 +4288,10 @@ export class CopilotAgent extends Disposable implements IAgent {
 				?? structuralRestartReason
 				?? (disabledRootMcpServersChanged ? 'disabledRootMcpServersChanged' : undefined)
 				?? (entry?.requiresMcpLaunchConfigurationRefresh ? 'mcpLaunchConfigurationRefresh' : undefined)
-				?? (entry?.requiresControlPlaneResync ? 'controlPlaneResync' : undefined);
+// WODE-START
+				?? (entry?.requiresControlPlaneResync ? 'controlPlaneResync' : undefined)
+				?? (entry && await this._wodeShouldRefreshCompactionThreshold(entry, current.configurationResource) ? 'compactionThresholdChanged' : undefined);
+// WODE-END
 			if (entry && refreshReason) {
 				this._logService.info(`[Copilot:${current.configurationId}] Session configuration changed, refreshing session: operation=sendMessage, sdkSessionId=${entry.sessionId}, chat=${current.chatKey}, turnId=${turnId ?? '(none)'}, reason=${refreshReason}, clients=[${activeClient ? [...activeClient.toolSet.clientIds()].join(', ') || '(none)' : '(none)'}]`);
 				// Finish disconnecting before resuming the SAME SDK session id with

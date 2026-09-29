@@ -113,11 +113,15 @@ export class AgentHostLanguageModelProvider extends Disposable implements ILangu
 				// token counts, so fall back to the workbench's own catalogue entry for the same
 				// model. See `_catalogueEntryFor`.
 				const known = this._catalogueEntryFor(m, modelGroup);
+// WODE-START
 				const maxOutputTokens = m.maxOutputTokens ?? known?.maxOutputTokens ?? 0;
-				// BYOK models can advertise only a total window; the workbench expects separate input/output limits.
-				const maxInputTokens = m.maxPromptTokens
-					?? (m.maxContextWindow !== undefined ? Math.max(0, m.maxContextWindow - maxOutputTokens) : undefined)
-					?? known?.maxInputTokens ?? 0;
+				const maxContextWindowTokens = m.maxContextWindow ?? known?.maxContextWindowTokens;
+				const promptCap = m.maxPromptTokens ?? known?.maxInputTokens;
+				// Some providers advertise a prompt cap equal to the full window; leave room for output.
+				const maxInputTokens = maxContextWindowTokens === undefined
+					? promptCap ?? 0
+					: Math.max(0, Math.min(promptCap ?? maxContextWindowTokens, maxContextWindowTokens - maxOutputTokens));
+// WODE-END
 				return {
 					identifier: `${this._vendor}:${m.id}`,
 					metadata: {
@@ -129,9 +133,11 @@ export class AgentHostLanguageModelProvider extends Disposable implements ILangu
 						family: m.id,
 						...(tooltip !== undefined && { tooltip }),
 						...(detail !== undefined && { detail }),
+// WODE-START
 						maxInputTokens,
 						maxOutputTokens,
-						maxContextWindowTokens: m.maxContextWindow ?? known?.maxContextWindowTokens,
+						maxContextWindowTokens,
+// WODE-END
 						isDefaultForLocation: {},
 						isUserSelectable: true,
 						statusIcon: notices?.rowWarning ? Codicon.warning : undefined,

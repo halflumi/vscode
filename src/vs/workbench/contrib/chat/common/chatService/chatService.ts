@@ -212,6 +212,10 @@ export interface IChatUsage {
 	 * can look up the real model's metadata (context window size, etc.).
 	 */
 	actualModelId?: string;
+// WODE-START
+	/** Live conversation occupancy and its prompt budget, independent of per-call billing. */
+	contextUsage?: { readonly usedTokens: number; readonly tokenLimit: number };
+// WODE-END
 	kind: 'usage';
 }
 

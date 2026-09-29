@@ -43,6 +43,9 @@ export const enum SessionConfigKey {
 	AgentMergeController = 'agentMerge.controller',
 	/** `'shellInitScripts'` — scripts a client generated for the session, sourced before built-in shell tool commands. */
 	ShellInitScripts = 'shellInitScripts',
+// WODE-START
+	WodeCompactionThreshold = 'wode.compactionThreshold',
+// WODE-END
 }
 
 export type SessionSandboxEnabled = 'default' | 'on' | 'off';

@@ -847,6 +847,9 @@ export class CopilotAgentSession extends Disposable {
 	readonly modelCallTurnCorrelation = new ModelCallTurnCorrelation();
 	private readonly _subagentDirectUsageByToolCallId = new Map<string, DirectUsageAccumulator>();
 	private readonly _lastSubagentUsageByToolCallId = new Map<string, UsageInfo>();
+// WODE-START
+	private _contextUsage: UsageInfoMeta['contextUsage'];
+// WODE-END
 	/**
 	 * Auto's routing decision per subagent. Keyed by tool call rather than turn: a
 	 * subagent outlives the root turn that spawned it when steering mints a new one.
@@ -960,6 +963,9 @@ export class CopilotAgentSession extends Disposable {
 	 * non-destructive idle release to avoid disconnecting mid-turn.
 	 */
 	get hasActiveTurn(): boolean { return this._currentTurn.value !== undefined; }
+// WODE-START
+	get wodeAppliedCompactionThreshold() { return this._wrapper.wodeAppliedCompactionThreshold; }
+// WODE-END
 	get usesStaticGitHubToken(): boolean { return this._launchPlan.githubCredentials.usesStaticToken; }
 	get chatUri(): URI { return this._chatChannelUri; }
 	get currentTurnId(): string | undefined { return this._currentTurn.value?.id; }
@@ -1364,6 +1370,14 @@ export class CopilotAgentSession extends Disposable {
 			this._logService.error(`[Copilot:${this.sessionId}] ${action.type} emitted after cancellation; dropping`);
 			return;
 		}
+// WODE-START
+		if (action.type === ActionType.ChatUsage && !parentToolCallId && this._contextUsage) {
+			action = {
+				...action,
+				usage: { ...action.usage, _meta: { ...action.usage._meta, contextUsage: this._contextUsage } },
+			};
+		}
+// WODE-END
 		this._onDidSessionProgress.fire({
 			kind: 'action',
 			resource: isChatAction(action) ? this._chatChannelUri : this._ownerSessionUri,
@@ -2933,6 +2947,9 @@ export class CopilotAgentSession extends Disposable {
 				// `_completeActiveTurn` since the reducer drops usage for a non-active turn.
 				const usedTokens = result.contextWindow?.currentTokens;
 				if (typeof usedTokens === 'number') {
+// WODE-START
+					this._contextUsage = { usedTokens, tokenLimit: result.contextWindow!.tokenLimit };
+// WODE-END
 					// `session.compaction_complete` has already folded the summarization call's
 					// cost into the turn by the time this RPC resolves; refresh the session total
 					// so the report carries both.
@@ -2952,12 +2969,12 @@ export class CopilotAgentSession extends Disposable {
 					this._emitAction({
 						type: ActionType.ChatUsage,
 						turnId: this._turnId,
+// WODE-START
 						usage: {
-							inputTokens: usedTokens,
-							outputTokens: 0,
 							model: this._lastSeenModelId,
 							...(Object.keys(meta).length > 0 ? { _meta: meta } : {}),
 						},
+// WODE-END
 					}, undefined, true);
 				}
 				this.emitInitialMarkdown(localize('copilotAgent.compactionCompleted', "Compaction completed"), true);
@@ -5881,6 +5898,35 @@ export class CopilotAgentSession extends Disposable {
 		let lastParentUsage: UsageInfo | undefined;
 		let lastParentUsageTurnId: string | undefined;
 		let autoModeResolved: { readonly turnId: string; readonly data: NonNullable<UsageInfoMeta['autoModeResolved']> } | undefined;
+
+// WODE-START
+		const wodeReportContextUsage = (usedTokens: number, tokenLimit: number) => {
+			this._contextUsage = { usedTokens, tokenLimit };
+			// ChatUsage requires an active turn; idle snapshots stay cached for the next usage event.
+			const turnId = this._turnId;
+			if (turnId) {
+				// A context refresh is not another model call; preserve its billing counters.
+				this._emitAction({
+					type: ActionType.ChatUsage,
+					turnId,
+					usage: lastParentUsageTurnId === turnId ? (lastParentUsage ?? {}) : {},
+				});
+			}
+		};
+		this._register(wrapper.onSessionUsageInfo(e => {
+			if (!e.agentId) {
+				wodeReportContextUsage(e.data.currentTokens, e.data.tokenLimit);
+			}
+		}));
+		this._register(wrapper.onSessionCompactionComplete(e => {
+			const { postCompactionTokens, systemTokens, toolDefinitionsTokens, tokenLimit } = e.data;
+			// postCompactionTokens counts the conversation, excluding system and tool definitions.
+			if (!e.agentId && e.data.success && postCompactionTokens !== undefined
+				&& systemTokens !== undefined && toolDefinitionsTokens !== undefined && tokenLimit !== undefined) {
+				wodeReportContextUsage(postCompactionTokens + systemTokens + toolDefinitionsTokens, tokenLimit);
+			}
+		}));
+// WODE-END
 
 		this._register(wrapper.onAutoModeResolved(e => {
 			if (!e.agentId && this._shouldDropLateRootTurnEvent('session.auto_mode_resolved')) {

@@ -21,11 +21,14 @@ import { IConfigurationService } from '../../../../../../platform/configuration/
 import { ChatContextKeys } from '../../../common/actions/chatContextKeys.js';
 import { ChatConfiguration } from '../../../common/constants.js';
 import { IChatRequestModel, IChatResponseModel } from '../../../common/model/chatModel.js';
-import { getModelContextWindowTotal, ILanguageModelConfigurationSchema, ILanguageModelsService } from '../../../common/languageModels.js';
+import { ILanguageModelConfigurationSchema, ILanguageModelsService } from '../../../common/languageModels.js';
 import { ChatContextUsageDetails, IChatContextUsageData } from './chatContextUsageDetails.js';
 import type { IChatWidget } from '../../chat.js';
 import { StandardKeyboardEvent } from '../../../../../../base/browser/keyboardEvent.js';
 import { KeyCode } from '../../../../../../base/common/keyCodes.js';
+// WODE-START
+import { IWodeContextWindow, wodeGetLastContextUsageRequest, wodeResolveContextWindow } from './chatContextUsageWidgetWode.js';
+// WODE-END
 
 const $ = dom.$;
 
@@ -62,6 +65,10 @@ export function isSameContextUsageData(a: IChatContextUsageData | undefined, b: 
 		&& a.totalContextWindow === b.totalContextWindow
 		&& a.percentage === b.percentage
 		&& a.outputBufferPercentage === b.outputBufferPercentage
+// WODE-START
+		&& a.inputBudgetPercentage === b.inputBudgetPercentage
+		&& a.wodeRequestMessage === b.wodeRequestMessage
+// WODE-END
 		&& a.sessionCost === b.sessionCost
 		&& equals(a.promptTokenDetails, b.promptTokenDetails, (x, y) =>
 			x.category === y.category && x.label === y.label && x.percentageOfPrompt === y.percentageOfPrompt);
@@ -142,6 +149,9 @@ export class ChatContextUsageWidget extends Disposable {
 	private readonly _modelConfigurationListener = this._register(new MutableDisposable());
 	private _currentResponse: IChatResponseModel | undefined;
 	private _currentModelId: string | undefined;
+// WODE-START
+	private _wodeSession: IChatRequestModel['session'] | undefined;
+// WODE-END
 	/**
 	 * The model the user currently has selected in the picker. When set it
 	 * overrides the last request's model for computing the context-window
@@ -296,6 +306,14 @@ export class ChatContextUsageWidget extends Disposable {
 	 * @param lastRequest The last request in the session
 	 */
 	update(lastRequest: IChatRequestModel | undefined): void {
+// WODE-START
+		const wodeSession = lastRequest?.session;
+		if (wodeSession && this._wodeSession !== wodeSession) {
+			this._currentData.set(undefined, undefined);
+			this.hide();
+		}
+		this._wodeSession = wodeSession;
+// WODE-END
 		this._lastRequestDisposable.clear();
 		this._currentResponse = undefined;
 		this._currentModelId = undefined;
@@ -307,7 +325,12 @@ export class ChatContextUsageWidget extends Disposable {
 			return;
 		}
 
-		if (!lastRequest.response || !lastRequest.modelId) {
+// WODE-START
+		if (!lastRequest.response) {
+			lastRequest = wodeGetLastContextUsageRequest(lastRequest.session) ?? lastRequest;
+		}
+		if (!lastRequest.response) {
+// WODE-END
 			// Pending request keep old data visible if available
 			if (!this._currentData.get()) {
 				this.hide();
@@ -350,7 +373,9 @@ export class ChatContextUsageWidget extends Disposable {
 		this._modelConfigurationResolver = resolver;
 		this._modelConfigurationListener.value = onDidChange(modelId => {
 			const affectsDisplayedModel = this._currentModelId === modelId || this._selectedModelId === modelId;
-			if (this._currentResponse && this._currentModelId && affectsDisplayedModel) {
+// WODE-START
+			if (this._currentResponse && affectsDisplayedModel) {
+// WODE-END
 				this.updateFromResponse(this._currentResponse, this._currentModelId);
 			}
 		});
@@ -367,7 +392,9 @@ export class ChatContextUsageWidget extends Disposable {
 			return;
 		}
 		this._selectedModelId = modelId;
-		if (this._currentResponse && this._currentModelId) {
+// WODE-START
+		if (this._currentResponse) {
+// WODE-END
 			this.updateFromResponse(this._currentResponse, this._currentModelId);
 		}
 	}
@@ -377,7 +404,9 @@ export class ChatContextUsageWidget extends Disposable {
 	 * "auto" advertises a zero-sized window, so it resolves to `undefined` and the caller falls back to the model that
 	 * actually served the request (see issue #321781).
 	 */
-	private resolveContextWindow(modelId: string | undefined): { maxOutputTokens: number | undefined; totalContextWindow: number } | undefined {
+// WODE-START
+	private resolveContextWindow(modelId: string | undefined): IWodeContextWindow | undefined {
+// WODE-END
 		if (!modelId) {
 			return undefined;
 		}
@@ -388,16 +417,23 @@ export class ChatContextUsageWidget extends Disposable {
 		}
 		const modelConfiguration = this._modelConfigurationResolver?.(modelId) ?? this.languageModelsService.getModelConfiguration(modelId);
 		// Prefer the schema default context-size tier when config is missing (keeps denominator aligned with the request path).
-		const inputTokenLimit = resolveContextWindowInputTokens(modelConfiguration, modelMetadata.configurationSchema);
-		const maxOutputTokens = modelMetadata.maxOutputTokens;
-		const totalContextWindow = getModelContextWindowTotal(modelMetadata, inputTokenLimit);
-		if (totalContextWindow <= 0) {
-			return undefined;
-		}
-		return { maxOutputTokens, totalContextWindow };
+// WODE-START
+		const configuredInputTokens = resolveContextWindowInputTokens(modelConfiguration, modelMetadata.configurationSchema, undefined);
+		return wodeResolveContextWindow(modelMetadata, configuredInputTokens);
+// WODE-END
 	}
 
-	private updateFromResponse(response: IChatResponseModel, modelId: string): void {
+// WODE-START
+	private updateFromResponse(response: IChatResponseModel, modelId: string | undefined): void {
+		// Restore the same-session reading that a live widget retains while the latest turn has no usage yet.
+		if (!response.usage) {
+			const previousRequest = wodeGetLastContextUsageRequest(response.session);
+			if (previousRequest?.response) {
+				response = previousRequest.response;
+				modelId = previousRequest.modelId;
+			}
+		}
+// WODE-END
 		const usage = response.usage;
 
 		// When a meta-model (e.g. "auto") routes to a concrete model, the
@@ -407,7 +443,11 @@ export class ChatContextUsageWidget extends Disposable {
 		// The denominator (context window) follows the currently selected model so switching models updates the widget
 		// immediately; the numerator (usage) still comes from the last response. A meta-model such as "auto" has no
 		// context window of its own, so fall back to the model that actually served the request (see issue #321781).
-		const contextWindow = this.resolveContextWindow(this._selectedModelId) ?? this.resolveContextWindow(effectiveModelId);
+// WODE-START
+		const contextUsage = usage?.contextUsage;
+		const selectedContextWindow = this.resolveContextWindow(this._selectedModelId);
+		const contextWindow = selectedContextWindow ?? this.resolveContextWindow(effectiveModelId);
+// WODE-END
 		if (!usage || !contextWindow) {
 			if (!this._currentData.get()) {
 				this.hide();
@@ -418,9 +458,17 @@ export class ChatContextUsageWidget extends Disposable {
 		const { maxOutputTokens, totalContextWindow } = contextWindow;
 
 		const promptTokens = usage.promptTokens;
-		const completionTokens = usage.completionTokens;
+// WODE-START
+		const completionTokens = contextUsage ? 0 : usage.completionTokens;
 		const promptTokenDetails = usage.promptTokenDetails;
-		const usedTokens = promptTokens + completionTokens;
+		const usedTokens = contextUsage?.usedTokens ?? promptTokens + completionTokens;
+		const isResponseModel = !selectedContextWindow || this._selectedModelId === modelId || this._selectedModelId === effectiveModelId;
+		// A different model or context-size selection previews the next request, not the last SDK budget.
+		const promptTokenLimit = contextUsage && isResponseModel && !contextWindow.hasContextSizeOverride
+			? Math.min(contextWindow.promptTokenLimit, contextUsage.tokenLimit)
+			: contextWindow.promptTokenLimit;
+		const inputBudgetPercentage = (usedTokens / promptTokenLimit) * 100;
+// WODE-END
 		const percentage = (usedTokens / totalContextWindow) * 100;
 
 		// The reserve band is a property of the model the user currently has
@@ -437,6 +485,10 @@ export class ChatContextUsageWidget extends Disposable {
 			usedTokens, completionTokens, totalContextWindow,
 			percentage, outputBufferPercentage,
 			promptTokenDetails, sessionCost: response.session.sessionCost,
+// WODE-START
+			inputBudgetPercentage,
+			wodeRequestMessage: response.request?.message.text,
+// WODE-END
 		});
 		this.show();
 	}
@@ -454,11 +506,14 @@ export class ChatContextUsageWidget extends Disposable {
 
 		// Color based on actual usage percentage
 		this.domNode.classList.remove('warning', 'error');
-		if (data.percentage >= 90) {
+// WODE-START
+		const inputBudgetPercentage = data.inputBudgetPercentage ?? data.percentage;
+		if (inputBudgetPercentage >= 90) {
 			this.domNode.classList.add('error');
-		} else if (data.percentage >= 75) {
+		} else if (inputBudgetPercentage >= 75) {
 			this.domNode.classList.add('warning');
 		}
+// WODE-END
 	}
 
 	private show(): void {

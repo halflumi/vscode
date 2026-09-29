@@ -16,6 +16,9 @@ import { IContextKeyService } from '../../../../../../platform/contextkey/common
 import { getActionBarActions } from '../../../../../../platform/actions/browser/menuEntryActionViewItem.js';
 import { formatCopilotCreditsLabel } from '../../../common/chatService/chatService.js';
 import type { IChatWidget } from '../../chat.js';
+// WODE-START
+import { truncate } from '../../../../../../base/common/strings.js';
+// WODE-END
 
 const $ = dom.$;
 
@@ -33,6 +36,10 @@ export interface IChatContextUsageData {
 	totalContextWindow: number;
 	percentage: number;
 	outputBufferPercentage?: number;
+// WODE-START
+	inputBudgetPercentage?: number;
+	wodeRequestMessage?: string;
+// WODE-END
 	promptTokenDetails?: readonly IChatContextUsagePromptTokenDetail[];
 	sessionCost?: number;
 }
@@ -56,6 +63,9 @@ export class ChatContextUsageDetails extends Disposable {
 	private readonly tokenDetailsContainer: HTMLElement;
 	private readonly warningMessage: HTMLElement;
 	private readonly actionsSection: HTMLElement;
+// WODE-START
+	private readonly _wodeRequestMessage: HTMLElement;
+// WODE-END
 
 	constructor(
 		private _chatWidget: IChatWidget | undefined,
@@ -68,13 +78,13 @@ export class ChatContextUsageDetails extends Disposable {
 
 		this.domNode = $('.chat-context-usage-details');
 
-		// Top-level header
-		const topHeader = this.domNode.appendChild($('div.header'));
-		topHeader.textContent = localize('sessionInfo', "Session Info");
-
+// WODE-START
 		// Session cost section (hidden until cost data is available)
 		this.sessionCostSection = this.domNode.appendChild($('.session-cost-section'));
 		this.sessionCostSection.style.display = 'none';
+		const topHeader = this.sessionCostSection.appendChild($('div.header'));
+		topHeader.textContent = localize('sessionInfo', "Session Info");
+// WODE-END
 		const sessionCostRow = this.sessionCostSection.appendChild($('.session-cost-row'));
 		const sessionCostLabel = sessionCostRow.appendChild($('span.session-cost-label'));
 		sessionCostLabel.textContent = localize('sessionCost', "Session Cost");
@@ -86,6 +96,10 @@ export class ChatContextUsageDetails extends Disposable {
 		// Context Window header
 		const header = this.domNode.insertBefore($('div.header'), this.quotaItem);
 		header.textContent = localize('contextWindow', "Context Window");
+// WODE-START
+		this._wodeRequestMessage = this.domNode.insertBefore($('.wode-context-usage-request-message'), this.quotaItem);
+		this._wodeRequestMessage.style.display = 'none';
+// WODE-END
 
 		// Quota label row with token count + percentage
 		const quotaLabel = this.quotaItem.appendChild($('.quota-label'));
@@ -164,6 +178,11 @@ export class ChatContextUsageDetails extends Disposable {
 
 	private _render(data: IChatContextUsageData): void {
 		const { percentage, usedTokens, totalContextWindow, outputBufferPercentage, promptTokenDetails, sessionCost } = data;
+// WODE-START
+		const wodeMessagePreview = truncate(data.wodeRequestMessage?.replace(/\s+/g, ' ').trim() ?? '', 120);
+		this._wodeRequestMessage.textContent = wodeMessagePreview;
+		this._wodeRequestMessage.style.display = wodeMessagePreview ? '' : 'none';
+// WODE-END
 
 		// Update session cost — hide section when no cost data is available
 		if (typeof sessionCost === 'number' && sessionCost > 0) {
@@ -178,7 +197,9 @@ export class ChatContextUsageDetails extends Disposable {
 			'tokenCount',
 			"{0} / {1} tokens",
 			this.formatTokenCount(usedTokens, 1),
-			this.formatTokenCount(totalContextWindow, 0)
+// WODE-START
+			this.formatTokenCount(totalContextWindow, totalContextWindow >= 1_000_000 ? 2 : 0)
+// WODE-END
 		);
 		this.percentageLabel.textContent = localize('quotaDisplay', "{0}%", Math.min(100, percentage).toFixed(0));
 
@@ -199,17 +220,22 @@ export class ChatContextUsageDetails extends Disposable {
 
 		// Color classes based on actual usage percentage
 		this.quotaItem.classList.remove('warning', 'error');
-		if (percentage >= 90) {
+// WODE-START
+		const inputBudgetPercentage = data.inputBudgetPercentage ?? percentage;
+		if (inputBudgetPercentage >= 90) {
 			this.quotaItem.classList.add('error');
-		} else if (percentage >= 75) {
+		} else if (inputBudgetPercentage >= 75) {
 			this.quotaItem.classList.add('warning');
 		}
+// WODE-END
 
 		// Render token details breakdown if available
 		this.renderTokenDetails(promptTokenDetails, percentage);
 
 		// Show/hide warning message
-		this.warningMessage.style.display = percentage >= 75 ? '' : 'none';
+// WODE-START
+		this.warningMessage.style.display = inputBudgetPercentage >= 75 ? '' : 'none';
+// WODE-END
 	}
 
 	private formatTokenCount(count: number, decimals: number): string {

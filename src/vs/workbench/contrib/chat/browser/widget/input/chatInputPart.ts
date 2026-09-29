@@ -177,6 +177,9 @@ import { Target } from '../../../common/promptSyntax/promptTypes.js';
 import { ConfigureToolsAction } from '../../actions/chatToolActions.js';
 import { InlineCompletionsController } from '../../../../../../editor/contrib/inlineCompletions/browser/controller/inlineCompletionsController.js';
 import { PlaceholderTextContribution } from '../../../../../../editor/contrib/placeholderText/browser/placeholderTextContribution.js';
+// WODE-START
+import { WodeCompactionThresholdWidget } from '../../widgetHosts/viewPane/wodeCompactionThresholdWidget.js';
+// WODE-END
 
 const $ = dom.$;
 
@@ -3003,6 +3006,9 @@ export class ChatInputPart extends Disposable implements IHistoryNavigationWidge
 
 		const model = this._widget?.viewModel?.model;
 		if (!model || !this.contextUsageWidget) {
+// WODE-START
+			this.contextUsageWidget?.update(undefined);
+// WODE-END
 			return;
 		}
 
@@ -3011,7 +3017,15 @@ export class ChatInputPart extends Disposable implements IHistoryNavigationWidge
 		let lastRequest = model.lastRequest;
 		const observePreviousResponse = (request: IChatRequestModel | undefined) => {
 			if (request?.response) {
-				store.add(request.response.onDidChange(() => this.contextUsageWidget?.updateSessionCost(model.sessionCost)));
+// WODE-START
+				store.add(request.response.onDidChange(() => {
+					if (!model.lastRequest?.response?.usage) {
+						this.contextUsageWidget?.update(model.lastRequest);
+					} else {
+						this.contextUsageWidget?.updateSessionCost(model.sessionCost);
+					}
+				}));
+// WODE-END
 			}
 		};
 		for (const request of model.getRequests().slice(0, -1)) {
@@ -3031,10 +3045,9 @@ export class ChatInputPart extends Disposable implements IHistoryNavigationWidge
 		// Re-render when language models arrive (needed on reload — model
 		// metadata providing context window size may not be registered yet).
 		store.add(this.languageModelsService.onDidChangeLanguageModels(() => {
-			const lastRequest = model.lastRequest;
-			if (lastRequest?.modelId) {
-				this.contextUsageWidget?.update(lastRequest);
-			}
+// WODE-START
+			this.contextUsageWidget?.update(model.lastRequest);
+// WODE-END
 		}));
 
 		// Initial update
@@ -3318,6 +3331,14 @@ export class ChatInputPart extends Disposable implements IHistoryNavigationWidge
 			this._modelConfigStore.onDidChange,
 		);
 		this.contextUsageWidgetContainer.appendChild(this.contextUsageWidget.domNode);
+// WODE-START
+		const wodeCompactionThresholdWidget = this._register(this.instantiationService.createInstance(
+			WodeCompactionThresholdWidget,
+			widget,
+			this.contextUsageWidget,
+		));
+		this.contextUsageWidgetContainer.appendChild(wodeCompactionThresholdWidget.domNode);
+// WODE-END
 
 		if (this.options.enableImplicitContext && !this._implicitContext) {
 			this._implicitContext = this._register(

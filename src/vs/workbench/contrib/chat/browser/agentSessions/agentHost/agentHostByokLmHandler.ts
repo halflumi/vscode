@@ -81,12 +81,19 @@ export class AgentHostByokLmHandler extends Disposable implements IAgentHostByok
 	}
 
 // WODE-START
+	protected async wodePrepareRequest(request: IByokLmChatRequest): Promise<IByokLmChatRequest> {
+		return request;
+	}
+
 	async chat(request: IByokLmChatRequest, token: CancellationToken, onProgress?: (progress: WodeByokLmChatProgress) => void): Promise<IByokLmChatResult> {
 // WODE-END
 		if (!this._chatEntitlementService.clientByokEnabled) {
 			return { output: [], error: 'BYOK models are disabled by policy.' };
 		}
 
+// WODE-START
+		request = await this.wodePrepareRequest(request);
+// WODE-END
 		const modelIdentifier = this._resolveModelIdentifier(request.vendor, request.modelId);
 		if (!modelIdentifier) {
 			return { output: [], error: `No BYOK model found for ${request.vendor}/${request.modelId}` };

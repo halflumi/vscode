@@ -11,6 +11,9 @@ import { StopWatch } from '../../../../base/common/stopwatch.js';
 import { generateUuid } from '../../../../base/common/uuid.js';
 import { ILogService } from '../../../log/common/log.js';
 import type { AgentTurnProviderSessionState } from '../../common/agent.js';
+// WODE-START
+import { wodeDefaultCompactionThreshold, type WodeCompactionThreshold } from '../../common/copilotCompactionWode.js';
+// WODE-END
 
 export type CopilotModelCallFinishedOutcome = 'success' | 'error' | 'cancelled' | 'rejected';
 
@@ -49,6 +52,9 @@ export class CopilotSessionWrapper extends Disposable {
 	constructor(
 		readonly session: CopilotSession,
 		@ILogService private readonly _logService: ILogService,
+// WODE-START
+		readonly wodeAppliedCompactionThreshold: WodeCompactionThreshold = wodeDefaultCompactionThreshold,
+// WODE-END
 	) {
 		super();
 		this._logService.info(this._lifecycleLogMessage('attached'));

@@ -23,3 +23,12 @@
 - Fix language-model request-ID collisions.
 - Fix image read.
 - Advertise BYOK vision and reasoning-effort support.
+
+## Wode: context and compaction
+
+- Fix BYOK context usage and prompt-budget reporting.
+- Keep context usage visible across queued turns.
+- Show the usage source message in the usage hover.
+- Hide empty Session Info sections in the usage hover.
+- Add `wodi/compact.agent.md`.
+- Add per-session background-compaction threshold config.
