@@ -1052,6 +1052,9 @@ export interface IAgentSubagentCompletedSignal {
 	readonly kind: 'subagent_completed';
 	readonly chat: URI;
 	readonly toolCallId: string;
+// WODE-START
+	readonly cancelled?: boolean;
+// WODE-END
 }
 
 /** A steering message was consumed (sent to the model). */

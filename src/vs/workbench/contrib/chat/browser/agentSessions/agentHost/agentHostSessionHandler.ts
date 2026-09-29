@@ -369,6 +369,12 @@ function getSubagentTiming(state: ISessionWithDefaultChat): { startedAt: number 
 	return { startedAt, duration: endedAt !== undefined ? Math.max(0, endedAt - startedAt) : undefined };
 }
 
+// WODE-START
+function wodeIsSubagentCancelled(state: ISessionWithDefaultChat): boolean {
+	return !state.activeTurn && state.turns.at(-1)?.state === TurnState.Cancelled;
+}
+// WODE-END
+
 function userOriginMessage(text: string, attachments: readonly MessageAttachment[] | undefined, metadata?: Record<string, unknown>): Message {
 	return {
 		text, origin: { kind: MessageKind.User },
@@ -5195,6 +5201,9 @@ export class AgentHostSessionHandler extends Disposable implements IChatSessionC
 		part.toolSpecificData.isActive = !!childState.activeTurn;
 		part.toolSpecificData.startedAt = timing.startedAt;
 		part.toolSpecificData.duration = timing.duration;
+// WODE-START
+		part.toolSpecificData.isCancelled = wodeIsSubagentCancelled(childState);
+// WODE-END
 		if (part instanceof ChatToolInvocation) {
 			part.notifyToolSpecificDataChanged();
 		}
@@ -5374,7 +5383,13 @@ export class AgentHostSessionHandler extends Disposable implements IChatSessionC
 					const fallbackDuration = !isActive && timing.duration === undefined && parentInvocation.toolSpecificData.isActive && parentInvocation.toolSpecificData.startedAt !== undefined
 						? Date.now() - parentInvocation.toolSpecificData.startedAt
 						: timing.duration;
+// WODE-START
+					const isCancelled = wodeIsSubagentCancelled(state);
+// WODE-END
 					if (!parentInvocation.toolSpecificData.hasStarted
+// WODE-START
+						|| !!parentInvocation.toolSpecificData.isCancelled !== isCancelled
+// WODE-END
 						|| parentInvocation.toolSpecificData.isActive !== isActive
 						|| parentInvocation.toolSpecificData.activity !== activity
 						|| parentInvocation.toolSpecificData.startedAt !== timing.startedAt
@@ -5388,6 +5403,9 @@ export class AgentHostSessionHandler extends Disposable implements IChatSessionC
 						}
 						parentInvocation.toolSpecificData.startedAt = timing.startedAt;
 						parentInvocation.toolSpecificData.duration = fallbackDuration;
+// WODE-START
+						parentInvocation.toolSpecificData.isCancelled = isCancelled;
+// WODE-END
 						parentInvocation.notifyToolSpecificDataChanged();
 					}
 				}

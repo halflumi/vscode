@@ -59,12 +59,18 @@ export interface IOpenSubagentChatContext {
 	readonly parentModelName?: string;
 	readonly parentResolvedModelId?: string;
 	readonly isActive?: boolean;
+// WODE-START
+	/** Whether the subagent's latest finished turn was cancelled. */
+	readonly isCancelled?: boolean;
+// WODE-END
 	readonly activeToolCallId?: string;
 	readonly activeToolLabel?: string;
 	readonly activeToolIcon?: ThemeIcon;
 }
 
-export type SubagentChatStatus = 'running' | 'waiting' | 'completed';
+// WODE-START
+export type SubagentChatStatus = 'running' | 'waiting' | 'completed' | 'cancelled';
+// WODE-END
 
 export interface ISubagentChatOpener {
 	open(context: IOpenSubagentChatContext): Promise<boolean>;
@@ -467,9 +473,13 @@ export class OpenSubagentChatActionViewItem extends BaseActionViewItem {
 			? 'waiting'
 			: context?.isActive === true
 				? 'running'
-				: context?.isActive === false
-					? 'completed'
-					: undefined;
+// WODE-START
+				: context?.isCancelled === true
+					? 'cancelled'
+					: context?.isActive === false
+						? 'completed'
+						: undefined;
+// WODE-END
 		if (status === this._renderedStatus) {
 			return;
 		}
@@ -504,6 +514,14 @@ export class OpenSubagentChatActionViewItem extends BaseActionViewItem {
 		this._durationTimer.cancel();
 		const startedAt = context?.startedAt;
 		const durationValue = context?.duration;
+// WODE-START
+		if (this._durationElement && context?.isCancelled === true && context.isActive !== true) {
+			this._durationElement.textContent = 'Cancelled';
+			this._durationElement.classList.remove('hidden');
+			this.updateAriaLabel();
+			return;
+		}
+// WODE-END
 		if (!this._durationElement || startedAt === undefined) {
 			this._durationElement?.classList.add('hidden');
 			return;
@@ -727,7 +745,11 @@ export class OpenSubagentChatActionViewItem extends BaseActionViewItem {
 				? localize('chat.subagent.status.waiting', "Subagent is waiting for input")
 				: this._renderedStatus === 'completed'
 					? localize('chat.subagent.status.completed', "Subagent completed")
-					: undefined;
+// WODE-START
+					: this._renderedStatus === 'cancelled'
+						? 'Subagent cancelled'
+						: undefined;
+// WODE-END
 		const agentType = this._reportedAgentType ? localize('chat.subagent.agentTypeAria', "Subagent type {0}", this._reportedAgentType) : undefined;
 		const model = this._reportedModelName ? localize('chat.subagent.modelAria', "Model {0}", this._reportedModelName) : undefined;
 		const activeTool = this._displayedToolAccessibleLabel && this._displayedActivityIsTool

@@ -469,7 +469,9 @@ export async function mapSessionEvents(
 		const state = subagentTurnStates.get(parentToolCallId) ?? TurnState.Complete;
 		subagentTurnStates.delete(parentToolCallId);
 		terminatedSubagentTurns.delete(parentToolCallId);
-		if (builder.responseParts.length === 0) {
+// WODE-START
+		if (builder.responseParts.length === 0 && state !== TurnState.Cancelled) {
+// WODE-END
 			return;
 		}
 		const list = subagentTurns.get(parentToolCallId) ?? [];
@@ -826,6 +828,18 @@ export async function mapSessionEvents(
 				}
 				break;
 			}
+// WODE-START
+			case 'subagent.completed': {
+				const toolCallId = e.data.toolCallId;
+				if (e.data.cancelled && !terminatedSubagentTurns.has(toolCallId)) {
+					// A child cancelled during startup may never have emitted any content.
+					ensureSubagentBuilder(toolCallId);
+					subagentTurnStates.set(toolCallId, TurnState.Cancelled);
+					terminatedSubagentTurns.add(toolCallId);
+				}
+				break;
+			}
+// WODE-END
 			case 'session.idle':
 				rootRequestActive = false;
 				break;

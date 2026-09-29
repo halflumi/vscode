@@ -64,3 +64,13 @@
 - Preserve explicit folders and uncommitted files with `create_session` and `worktree: false`.
 - Restore cold target chats and steer active turns with `send_message`.
 - Embed sender in the message of `send_message`.
+
+## Wode: subagents
+
+- Add `wodi/task.prompt.md` and `wodi/task.model.md`.
+- Deduplicate `task` model choices and remove `reasoning_effort` and `context_tier`.
+- Honor BYOK model defaults from agent files.
+- Fix `disable-model-invocation: true`.
+- Add `cancel_agent`.
+- Preserve custom-agent names in subagent history.
+- Sanitize child-agent prompts.

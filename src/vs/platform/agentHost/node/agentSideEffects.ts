@@ -608,7 +608,9 @@ export class AgentSideEffects extends Disposable {
 		}
 
 		if (signal.kind === 'subagent_completed') {
-			this.completeSubagentSession(signal.chat.toString(), signal.toolCallId);
+// WODE-START
+			this.completeSubagentSession(signal.chat.toString(), signal.toolCallId, signal.cancelled);
+// WODE-END
 			return;
 		}
 
@@ -1176,7 +1178,9 @@ export class AgentSideEffects extends Disposable {
 	 * Completes the active turn for the subagent associated with a parent tool
 	 * call. The chat remains registered so a later steered turn can resume it.
 	 */
-	completeSubagentSession(parentChatURI: ProtocolURI, toolCallId: string): void {
+// WODE-START
+	completeSubagentSession(parentChatURI: ProtocolURI, toolCallId: string, cancelled = false): void {
+// WODE-END
 		// Drop any events that were buffered waiting for a `subagent_started`
 		// that never arrived (e.g. the parent tool failed before the subagent
 		// was created). Without this, the buffer entry would leak until the
@@ -1191,11 +1195,15 @@ export class AgentSideEffects extends Disposable {
 		const turnId = this._stateManager.getActiveTurnId(subagent.chatUri);
 		if (turnId) {
 			this._stateManager.dispatchServerAction(subagent.chatUri, {
-				type: ActionType.ChatTurnComplete,
+// WODE-START
+				type: cancelled ? ActionType.ChatTurnCancelled : ActionType.ChatTurnComplete,
+// WODE-END
 				turnId,
 				duration: this._turnDuration(subagent.turnStopWatch),
 			});
-			this._completeTurn(subagent.chatUri, turnId, 'success');
+// WODE-START
+			this._completeTurn(subagent.chatUri, turnId, cancelled ? 'cancelled' : 'success');
+// WODE-END
 			this._toolCallTracker.clearSession(subagent.chatUri);
 		}
 	}

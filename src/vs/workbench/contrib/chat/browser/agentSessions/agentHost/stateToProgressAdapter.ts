@@ -2673,6 +2673,9 @@ export function updateRunningToolSpecificData(existing: ChatToolInvocation, tc: 
 			modelName: existing.toolSpecificData?.kind === 'subagent' ? existing.toolSpecificData.modelName : undefined,
 			startedAt: existing.toolSpecificData?.kind === 'subagent' ? existing.toolSpecificData.startedAt : undefined,
 			duration: existing.toolSpecificData?.kind === 'subagent' ? existing.toolSpecificData.duration : undefined,
+// WODE-START
+			isCancelled: existing.toolSpecificData?.kind === 'subagent' ? existing.toolSpecificData.isCancelled : undefined,
+// WODE-END
 			chatResource: subagentContent.resource,
 		};
 		// toolSpecificData is a plain property — notify state observers
@@ -2795,6 +2798,9 @@ export function finalizeToolInvocation(invocation: ChatToolInvocation, tc: ToolC
 				modelName: invocation.toolSpecificData?.kind === 'subagent' ? invocation.toolSpecificData.modelName : undefined,
 				startedAt: invocation.toolSpecificData?.kind === 'subagent' ? invocation.toolSpecificData.startedAt : undefined,
 				duration: invocation.toolSpecificData?.kind === 'subagent' ? invocation.toolSpecificData.duration : undefined,
+// WODE-START
+				isCancelled: invocation.toolSpecificData?.kind === 'subagent' ? invocation.toolSpecificData.isCancelled : undefined,
+// WODE-END
 				chatResource: getSubagentChatResource(tc, subagentContent, backendSession),
 			};
 		} else if (invocation.toolSpecificData?.kind === 'subagent') {
@@ -2814,6 +2820,9 @@ export function finalizeToolInvocation(invocation: ChatToolInvocation, tc: ToolC
 				modelName: invocation.toolSpecificData.modelName,
 				startedAt: invocation.toolSpecificData.startedAt,
 				duration: invocation.toolSpecificData.duration,
+// WODE-START
+				isCancelled: invocation.toolSpecificData.isCancelled,
+// WODE-END
 				chatResource: invocation.toolSpecificData.chatResource ?? getSubagentChatResource(tc, undefined, backendSession),
 			};
 		}

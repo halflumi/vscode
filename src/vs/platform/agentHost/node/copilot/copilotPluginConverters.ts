@@ -183,6 +183,21 @@ export async function toSdkCustomAgents(agents: readonly INamedPluginResource[],
 			// Skip agents whose file cannot be read
 		}
 	}
+// WODE-START
+	for (const config of configs) {
+		config.displayName ??= config.name;
+
+		// AHP's `infer` field is the positive form of the SDK's inverse flag.
+		if (config.infer !== undefined) {
+			Object.assign(config, { disableModelInvocation: !config.infer });
+		}
+
+		// Agents that can start subagents also need the matching lifecycle control.
+		if (config.tools?.includes('task') && !config.tools.includes('cancel_agent')) {
+			config.tools.push('cancel_agent');
+		}
+	}
+// WODE-END
 	return configs;
 }
 
@@ -435,6 +450,13 @@ export function toSdkHooks(
 		hooks.onPreToolUse = async (input: PreToolUseHookInput) => {
 			const internalResult = await editTrackingHooks?.onPreToolUse(input);
 			if (internalResult !== undefined) {
+// WODE-START
+				// Argument-only internal rewrites must still pass through plugin policy hooks.
+				if (internalResult.modifiedArgs !== undefined && internalResult.permissionDecision === undefined) {
+					const pluginResult = await runHookCommands(preToolCommands, { ...input, toolArgs: internalResult.modifiedArgs });
+					return { ...internalResult, ...pluginResult };
+				}
+// WODE-END
 				return internalResult;
 			}
 			return runHookCommands(preToolCommands, input);

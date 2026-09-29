@@ -69,7 +69,7 @@ function cleanSystemPrompt(text: string): string {
 	}
 	const content = text.trimStart().startsWith('<agent_instructions>\n')
 		? cleanMainSystemPrompt(text)
-		: text;
+		: cleanChildSystemPrompt(text);
 	return catalog ? `${content}\n\n${catalog[1]}` : content;
 }
 
@@ -80,6 +80,10 @@ function cleanMainSystemPrompt(text: string): string {
 	}
 	const parts = /^(<skill-context .*\n<\/skill-context>)(?:\n\n(.*))?$/s.exec(content);
 	return parts ? [parts[2], parts[1]].filter(Boolean).join('\n\n') : text;
+}
+
+function cleanChildSystemPrompt(text: string): string {
+	return text.replace(/(?<=<\/tools>)\n\n<prohibited_actions>\n.*$/s, '');
 }
 
 async function prepareCompactionRequest(request: IByokLmChatRequest, fileService: IFileService, pathService: IPathService): Promise<IByokLmChatRequest> {
@@ -121,7 +125,7 @@ async function customizeTools(
 	fileService: IFileService,
 	pathService: IPathService,
 ): Promise<IByokLmTool[] | undefined> {
-	if (!tools?.some(tool => tool.type === 'function' && ['powershell', 'send_message'].includes(tool.name))) {
+	if (!tools?.some(tool => tool.type === 'function' && ['task', 'powershell', 'send_message'].includes(tool.name))) {
 		return tools;
 	}
 	return Promise.all(tools.map(tool => {
@@ -129,6 +133,8 @@ async function customizeTools(
 			return tool;
 		}
 		switch (tool.name) {
+			case 'task':
+				return customizeTaskTool(tool, fileService, pathService);
 			case 'powershell':
 				return customizePowershellTool(tool, fileService, pathService);
 			case 'send_message':
@@ -137,6 +143,32 @@ async function customizeTools(
 				return tool;
 		}
 	}));
+}
+
+async function customizeTaskTool(tool: IByokLmFunctionTool, fileService: IFileService, pathService: IPathService): Promise<IByokLmFunctionTool> {
+	tool = { ...tool, description: tool.description?.replace(/\n+User-provided custom agents:\n+/, '\n') };
+	const schema = tool.parametersSchema as IJSONSchema | undefined;
+	if (!schema?.properties) {
+		return tool;
+	}
+	const updated = { ...schema, properties: { ...schema.properties } };
+	delete updated.properties.reasoning_effort;
+	delete updated.properties.context_tier;
+	for (const name of ['prompt', 'model']) {
+		const property = updated.properties[name];
+		if (!property) {
+			continue;
+		}
+		const description = await readToolOverride(`task.${name}`, fileService, pathService);
+		if (description !== undefined) {
+			updated.properties[name] = { ...property, description };
+		}
+	}
+	const model = updated.properties.model;
+	if (model?.enum) {
+		updated.properties.model = { ...model, enum: [...new Set(model.enum)] };
+	}
+	return { ...tool, parametersSchema: updated };
 }
 
 async function customizePowershellTool(tool: IByokLmFunctionTool, fileService: IFileService, pathService: IPathService): Promise<IByokLmFunctionTool> {

@@ -1217,6 +1217,10 @@ export interface IChatSubagentToolInvocationData {
 	startedAt?: number;
 	/** Final elapsed duration in milliseconds. Set when the subagent stops. */
 	duration?: number;
+// WODE-START
+	/** Whether the subagent's latest finished turn was cancelled. */
+	isCancelled?: boolean;
+// WODE-END
 	/**
 	 * Serializable URI of a distinct subagent chat, including a prospective URI; undefined when no target is known.
 	 * Presence does not imply readiness: use {@link isChatAvailable} to gate navigation.

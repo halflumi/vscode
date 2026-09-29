@@ -103,10 +103,11 @@ import { reportCopilotTodoStoreOperation } from './copilotTodoStoreTelemetry.js'
 import { ModelCallTurnCorrelation } from './modelCallTurnCorrelation.js';
 import { agentModelCallMetaKey, readAgentModelCallDiagnostics } from '../../common/meta/agentModelCallMeta.js';
 // WODE-START
-import { wodeGetRootIdleWork, wodeShouldSkipModelChange, wodeStopBackgroundTerminals } from './copilotAgentSessionWode.js';
+import { wodeGetRootIdleWork, wodeResolveTaskDefaultModel, wodeShouldSkipModelChange, wodeStopBackgroundTerminals } from './copilotAgentSessionWode.js';
 import type { WodeSessionWork } from '../../common/agentSessionWorkWode.js';
 import { WodeCopilotMcpInventory } from './copilotMcpInventoryWode.js';
 import { wodeIsHiddenSkillInvocation } from './copilotToolDisplay.js';
+import { wodeCreateCancelAgentTool } from './copilotAgentToolsWode.js';
 // WODE-END
 
 type CopilotSdkAttachment = Required<MessageOptions>['attachments'][number];
@@ -1652,7 +1653,9 @@ export class CopilotAgentSession extends Disposable {
 		}
 	}
 
-	private _completeSubagentTurn(agentId: string | undefined, toolCallId?: string): void {
+// WODE-START
+	private _completeSubagentTurn(agentId: string | undefined, toolCallId: string | undefined, cancelled: boolean): void {
+// WODE-END
 		if (agentId) {
 			this._subagentTaskCompletionSchedulers.deleteAndDispose(agentId);
 			this._subagentActivityRevisions.delete(agentId);
@@ -1678,6 +1681,9 @@ export class CopilotAgentSession extends Disposable {
 			kind: 'subagent_completed',
 			chat: this._chatChannelUri,
 			toolCallId: parentToolCallId,
+// WODE-START
+			cancelled,
+// WODE-END
 		});
 		this._subagentObservedTokenUsage.delete(parentToolCallId);
 		this._rootTurnIdBySubagentToolCallId.delete(parentToolCallId);
@@ -1686,7 +1692,9 @@ export class CopilotAgentSession extends Disposable {
 		this._autoModeResolvedByToolCallId.delete(parentToolCallId);
 	}
 
-	private _scheduleSubagentTurnCompletion(agentId: string, toolCallId?: string): void {
+// WODE-START
+	private _scheduleSubagentTurnCompletion(agentId: string, toolCallId: string | undefined, cancelled: boolean): void {
+// WODE-END
 		if (!this._activeSubagentAgentIds.has(agentId)) {
 			return;
 		}
@@ -1695,7 +1703,9 @@ export class CopilotAgentSession extends Disposable {
 			return;
 		}
 		if (this._subagentTaskCompletionDelay <= 0) {
-			this._completeSubagentTurn(agentId, parentToolCallId);
+// WODE-START
+			this._completeSubagentTurn(agentId, parentToolCallId, cancelled);
+// WODE-END
 			return;
 		}
 		let scheduler = this._subagentTaskCompletionSchedulers.get(agentId);
@@ -1776,9 +1786,13 @@ export class CopilotAgentSession extends Disposable {
 				if (task.status === 'idle' || task.status === 'completed' || task.status === 'failed' || task.status === 'cancelled') {
 					const scheduler = this._subagentTaskCompletionSchedulers.get(task.id);
 					if (scheduler && !scheduler.isScheduled()) {
-						this._completeSubagentTurn(task.id, task.toolCallId);
+// WODE-START
+						this._completeSubagentTurn(task.id, task.toolCallId, task.status === 'cancelled');
+// WODE-END
 					} else if (!scheduler) {
-						this._scheduleSubagentTurnCompletion(task.id, task.toolCallId);
+// WODE-START
+						this._scheduleSubagentTurnCompletion(task.id, task.toolCallId, task.status === 'cancelled');
+// WODE-END
 					}
 				} else {
 					this._subagentTaskCompletionSchedulers.deleteAndDispose(task.id);
@@ -2682,7 +2696,12 @@ export class CopilotAgentSession extends Disposable {
 			handleMcpAuthRequest: this._guarded(request => this._handleMcpAuthRequest(request), { kind: 'cancelled' } satisfies McpAuthResult, 'mcp-auth'),
 			requestUnsandboxedCommandConfirmation: this._guarded(request => this._requestUnsandboxedCommandConfirmation(request), false, 'unsandboxed-command-confirmation'),
 			createClientSdkTools: toolSearchActive => this._createClientSdkTools(toolSearchActive),
-			createServerSdkTools: () => this._createServerSdkTools(),
+// WODE-START
+			createServerSdkTools: () => [
+				...this._createServerSdkTools(),
+				...(this._launchPlan.isEphemeral ? [] : [wodeCreateCancelAgentTool(() => this._wrapper.session)]),
+			],
+// WODE-END
 			handlePreToolUse: input => this._handlePreToolUse(input),
 			handlePostToolUse: input => this._handlePostToolUse(input),
 			handleUserPromptSubmitted: () => this.handleUserPromptSubmitted(),
@@ -5141,6 +5160,9 @@ export class CopilotAgentSession extends Disposable {
 				const mode = this._getConfiguredAgentMode();
 				await Promise.all(filePaths.map(p => this._editTracker.trackEditStart(p, mode)));
 			}
+// WODE-START
+			return await wodeResolveTaskDefaultModel(this._wrapper.session, input);
+// WODE-END
 		} catch (error) {
 			this._logService.error(error, `[Copilot:${this.sessionId}] Failed in onPreToolUse: tool=${input.toolName}`);
 			throw error;
