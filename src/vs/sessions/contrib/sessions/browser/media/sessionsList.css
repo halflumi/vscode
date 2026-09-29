@@ -334,6 +334,13 @@
 				}
 			}
 		}
+
+/* WODE-START */
+		.session-diff,
+		.session-separator:has(+ .session-diff) {
+			display: none;
+		}
+/* WODE-END */
 	}
 
 	.session-title,

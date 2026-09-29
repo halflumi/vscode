@@ -59,6 +59,9 @@ import { AgentSession } from '../common/agent.js';
 import { IAgentHostWorktreeIsolation, type IAgentHostWorktreePendingState } from './shared/worktreeIsolation.js';
 import { getSummaryChangesetKind, resolveChangesetSubscriptions } from './agentHostChangesetSummary.js';
 import { SessionConfigKey } from '../common/sessionConfigKeys.js';
+// WODE-START
+import { SESSION_CHANGES_ENABLED } from '../common/wodeSessionChanges.js';
+// WODE-END
 
 /**
  * Maximum number of per-repository git diffs a multi-folder fan-out runs at
@@ -378,6 +381,11 @@ export class AgentHostChangesetService extends Disposable implements IAgentHostC
 	 * recomputes skip while the working directory is still unknown.
 	 */
 	recomputeSubscribedChangesets(session: ProtocolURI): void {
+// WODE-START
+		if (!SESSION_CHANGES_ENABLED) {
+			return;
+		}
+// WODE-END
 		const subscriptions = resolveChangesetSubscriptions(session, this._changesetSubscriptions.getSessionSubscriptions(session), this._stateManager.getSessionState(session)?.config?.values);
 		if (subscriptions.size === 0) {
 			return;
@@ -952,6 +960,11 @@ export class AgentHostChangesetService extends Disposable implements IAgentHostC
 	// ---- Lifecycle hooks invoked by AgentSideEffects -----------------------
 
 	onToolCallEditsApplied(session: ProtocolURI, turnId: string, clientContext?: IAgentHostClientTelemetryContext): void {
+// WODE-START
+		if (!SESSION_CHANGES_ENABLED) {
+			return;
+		}
+// WODE-END
 		this._scheduleDebouncedDiffComputation(session, turnId, clientContext);
 		// Per-turn URIs have no catalogue chip aggregates, so skip the
 		// recompute entirely when no client is observing this turn. The
@@ -963,6 +976,11 @@ export class AgentHostChangesetService extends Disposable implements IAgentHostC
 	}
 
 	onTurnComplete(session: ProtocolURI, turnId: string | undefined, clientContext?: IAgentHostClientTelemetryContext): void {
+// WODE-START
+		if (!SESSION_CHANGES_ENABLED) {
+			return;
+		}
+// WODE-END
 		// Ordering matters for cancellation: cancel any pending mid-turn
 		// debounces first so the final turn-complete computes supersede
 		// them. After that, schedule the final recomputes for the turn
@@ -985,6 +1003,11 @@ export class AgentHostChangesetService extends Disposable implements IAgentHostC
 	}
 
 	onSessionTruncated(session: ProtocolURI): void {
+// WODE-START
+		if (!SESSION_CHANGES_ENABLED) {
+			return;
+		}
+// WODE-END
 		// Turns were removed — recompute from scratch (no changedTurnId).
 		this._scheduleStaticRecompute(session, 'branch', undefined, undefined, true);
 		this._scheduleStaticRecompute(session, 'session', undefined, undefined, true);

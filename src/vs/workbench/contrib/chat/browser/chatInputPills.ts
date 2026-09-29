@@ -22,6 +22,9 @@ import { createChatSectionPill, type IChatDropdownPillOptions } from '../../../b
 import { getSessionChatPillLabel, getSessionChatPillMenu, ISessionChatPillVisibilityService, type ISessionChatPillMenuEntry, SessionChatPillKind } from '../common/sessionChatPills.js';
 import { chatArtifactPillOptions } from './widget/chatTurnPills.js';
 import { sessionBrowsersPillOptions, sessionCustomizationsPillOptions, sessionIssuesPillOptions, sessionPullRequestsPillOptions, sessionReferencesPillOptions, sessionSubagentsPillOptions } from './sessionChatPillOptions.js';
+// WODE-START
+import { SESSION_CHANGES_ENABLED } from '../../../../platform/agentHost/common/wodeSessionChanges.js';
+// WODE-END
 
 export interface IChatInputPillSource {
 	readonly kind?: SessionChatPillKind;
@@ -106,7 +109,9 @@ export class StandardChatInputPillSources extends Disposable {
 		const offered = new Set(offeredKinds);
 		const resourceLabels = this._register(instantiationService.createInstance(ResourceLabels, DEFAULT_LABELS_CONTAINER));
 		const sources: IChatInputPillSource[] = [];
-		if (data.changes && offered.has(SessionChatPillKind.Changes)) {
+// WODE-START
+		if (data.changes && offered.has(SessionChatPillKind.Changes) && SESSION_CHANGES_ENABLED) {
+// WODE-END
 			const changes = data.changes;
 			const action = this._register(new Action('chatInputPills.changes', changes.label.get(), undefined, true, () => changes.open()));
 			this._register(autorun(reader => {

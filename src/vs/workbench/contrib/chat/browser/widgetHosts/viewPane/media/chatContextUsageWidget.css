@@ -85,3 +85,23 @@
 	max-width: 4em;
 	opacity: 1;
 }
+
+/* WODE-START */
+.chat-context-usage-widget .icon-container {
+	display: none;
+}
+
+.chat-context-usage-widget .percentage-label {
+	max-width: 4em;
+	opacity: 1;
+	transition: none;
+}
+
+.chat-context-usage-widget.warning .percentage-label {
+	color: var(--vscode-editorWarning-foreground);
+}
+
+.chat-context-usage-widget.error .percentage-label {
+	color: var(--vscode-editorError-foreground);
+}
+/* WODE-END */

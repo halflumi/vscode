@@ -14,6 +14,9 @@ import { GitDiffChange, IGitService } from '../../../../../workbench/contrib/git
 import { BRANCH_CHANGES_CHANGESET_ID, gitHubInfoEqual, IChat, IGitHubInfo, ISessionChangeset, ISessionChangesetOperation, ISessionChangesetOperationTarget, ISessionFileChange, ISessionWorkspace, sessionFileChangesEqual } from '../../../../services/sessions/common/session.js';
 import { IGitHubService } from '../../../github/browser/githubService.js';
 import { toPRContentUri } from '../../../github/common/utils.js';
+// WODE-START
+import { SESSION_CHANGES_ENABLED } from '../../../../../platform/agentHost/common/wodeSessionChanges.js';
+// WODE-END
 
 interface IChangesetResolver {
 	resolve(firstCheckpointRef: string, lastCheckpointRef: string | undefined): Promise<IChatSessionFileChange2[] | undefined>;
@@ -114,6 +117,11 @@ export function createChangesets(
 	chatsObs: IObservable<readonly IChat[]>,
 	instantiationService: IInstantiationService,
 ): IObservable<readonly ISessionChangeset[]> {
+// WODE-START
+	if (!SESSION_CHANGES_ENABLED) {
+		return constObservable([]);
+	}
+// WODE-END
 	const changesetResolver = sessionType === AgentSessionProviders.Cloud
 		? instantiationService.createInstance(GitHubRepositoryChangesetResolver, workspaceObs)
 		: instantiationService.createInstance(GitRepositoryChangesetResolver, workspaceObs);

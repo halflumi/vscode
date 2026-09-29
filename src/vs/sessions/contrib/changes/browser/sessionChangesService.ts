@@ -22,6 +22,9 @@ import { IChangesViewService } from '../common/changesViewService.js';
 import { SessionChangesEditorInput } from './sessionChangesEditorInput.js';
 import { ISessionChangesEditorOptions, ISessionChangesService } from '../common/sessionChangesService.js';
 import { UNCOMMITTED_CHANGES_CHANGESET_ID } from '../../../services/sessions/common/session.js';
+// WODE-START
+import { SESSION_CHANGES_ENABLED } from '../../../../platform/agentHost/common/wodeSessionChanges.js';
+// WODE-END
 
 export { ISessionChangesService } from '../common/sessionChangesService.js';
 export type { ISessionChangesEditorOptions } from '../common/sessionChangesService.js';
@@ -121,6 +124,11 @@ export class SessionChangesService extends Disposable implements ISessionChanges
 	}
 
 	async openChangesEditor(sessionResource: URI, options?: ISessionChangesEditorOptions, group?: PreferredGroup): Promise<IEditorGroup | undefined> {
+// WODE-START
+		if (!SESSION_CHANGES_ENABLED) {
+			return undefined;
+		}
+// WODE-END
 		if (options?.changesetSelection) {
 			if (options.changesetSelection.kind === 'transient') {
 				this.changesViewService.showChangeset(options.changesetSelection.changeset);

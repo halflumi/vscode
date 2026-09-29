@@ -1946,7 +1946,9 @@ export class ChatListItemRenderer extends Disposable implements ITreeRenderer<Ch
 		}
 
 		const diff = this.diff(templateData.renderedParts ?? [], content, element);
-		this.renderChatContentDiff(diff, content, element, index, templateData);
+// WODE-START
+		this.renderChatContentDiff(diff, content, element, index, templateData, true);
+// WODE-END
 		this.finalizeCompletedResponseParts(element, templateData);
 	}
 
@@ -2971,7 +2973,9 @@ export class ChatListItemRenderer extends Disposable implements ITreeRenderer<Ch
 		templateData.value.insertBefore(node, retainedProgress?.parentElement === templateData.value ? retainedProgress : null);
 	}
 
-	private renderChatContentDiff(partsToRender: ReadonlyArray<IChatRendererContent | null>, contentForThisTurn: ReadonlyArray<IChatRendererContent>, element: IChatResponseViewModel, elementIndex: number, templateData: IChatListItemTemplate): void {
+// WODE-START
+	private renderChatContentDiff(partsToRender: ReadonlyArray<IChatRendererContent | null>, contentForThisTurn: ReadonlyArray<IChatRendererContent>, element: IChatResponseViewModel, elementIndex: number, templateData: IChatListItemTemplate, deferSubagentFinalization: boolean = false): void {
+// WODE-END
 		const renderedParts = templateData.renderedParts ?? [];
 		templateData.renderedParts = renderedParts;
 		templateData.renderedContent = contentForThisTurn;
@@ -3113,7 +3117,9 @@ export class ChatListItemRenderer extends Disposable implements ITreeRenderer<Ch
 			};
 
 			const renderPart = () => {
-				const newPart = this.renderChatContentPart(partToRender, templateData, context, batchedSubagentParts, retainedToolParts);
+// WODE-START
+				const newPart = this.renderChatContentPart(partToRender, templateData, context, batchedSubagentParts, retainedToolParts, deferSubagentFinalization);
+// WODE-END
 				if (newPart && rebuildThinkingGroup) {
 					const newThinkingOwner = this.getThinkingPartOwner(newPart);
 					if (newThinkingOwner) {
@@ -4041,7 +4047,9 @@ export class ChatListItemRenderer extends Disposable implements ITreeRenderer<Ch
 		thinking.markAsInactive();
 	}
 
-	private renderChatContentPart(content: IChatRendererContent, templateData: IChatListItemTemplate, context: IChatContentPartRenderContext, batchedSubagentParts?: Set<ChatSubagentContentPart>, retainedToolParts?: DisposableMap<string, IDisposable>): IChatContentPart | undefined {
+// WODE-START
+	private renderChatContentPart(content: IChatRendererContent, templateData: IChatListItemTemplate, context: IChatContentPartRenderContext, batchedSubagentParts?: Set<ChatSubagentContentPart>, retainedToolParts?: DisposableMap<string, IDisposable>, deferSubagentFinalization: boolean = false): IChatContentPart | undefined {
+// WODE-END
 		try {
 			if (isEmptyThinkingPart(content)) {
 				for (const part of templateData.renderedParts?.slice(0, context.contentIndex) ?? []) {
@@ -4075,7 +4083,10 @@ export class ChatListItemRenderer extends Disposable implements ITreeRenderer<Ch
 			// Finalize subagent parts for this element when the response is complete.
 			// Note: We don't finalize when non-subagent content arrives because parallel subagents may still be running.
 			// Scoped to the current element to avoid finalizing subagent parts on other responses during scroll re-renders.
-			if (context.element.isComplete && !isSubagentContent) {
+// WODE-START
+			// Basic renders already finalize the full response; keep progressive rendering unchanged.
+			if (context.element.isComplete && !isSubagentContent && !deferSubagentFinalization) {
+// WODE-END
 				const elementTemplateData = this.getTemplateDataForRequestId(context.element.id);
 				if (elementTemplateData) {
 					this.finalizeAllSubagentParts(elementTemplateData);

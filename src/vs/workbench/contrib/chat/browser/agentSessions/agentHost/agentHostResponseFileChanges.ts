@@ -34,6 +34,9 @@ import {
 import { ILogService } from '../../../../../../platform/log/common/log.js';
 import { IEditSessionEntryDiff } from '../../../common/editing/chatEditingService.js';
 import { AUTHORITATIVE_EMPTY_CHAT_RESPONSE_FILE_CHANGES, IChatResponseFileChangesProvider, IChatResponseFileEdit } from '../../chatResponseFileChangesService.js';
+// WODE-START
+import { SESSION_CHANGES_ENABLED } from '../../../../../../platform/agentHost/common/wodeSessionChanges.js';
+// WODE-END
 
 const SUBSCRIPTION_OWNER = 'AgentHostResponseFileChangesProvider';
 const REQUEST_CACHE_CAPACITY = 1000;
@@ -170,6 +173,12 @@ export class AgentHostResponseFileChangesProvider extends Disposable implements 
 	}
 
 	private _createDiffsObservable(backendSession: URI, backendChat: URI | undefined, requestId: string): IObservable<readonly IEditSessionEntryDiff[]> {
+// WODE-START
+		if (!SESSION_CHANGES_ENABLED) {
+			const fileEdits = this._createFileEditDiffsObservable(backendSession, backendChat, requestId);
+			return derived(reader => fileEdits.read(reader).diffs);
+		}
+// WODE-END
 		// Resolve the per-turn changeset URI, but only when the agent actually
 		// advertises a `turn` changeset in its catalogue. Agents that don't
 		// support per-turn changesets never produce a turn-changeset URI, so

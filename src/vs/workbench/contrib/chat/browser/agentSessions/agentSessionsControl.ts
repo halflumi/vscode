@@ -268,6 +268,9 @@ export class AgentSessionsControl extends Disposable implements IAgentSessionsCo
 		const activeSessionResource = observableValue<URI | undefined>(this, undefined);
 		const sessionRenderer = this._register(this.instantiationService.createInstance(AgentSessionRenderer, {
 			...this.options,
+// WODE-START
+			disableHover: true,
+// WODE-END
 			isGroupedByRepository: () => this.options.filter.groupResults?.() === AgentSessionsGrouping.Repository,
 			isSortedByUpdated: () => this.options.filter.sortResults?.() === AgentSessionsSorting.Updated,
 			pauseSessionUpdates: () => this.pauseUpdates(),

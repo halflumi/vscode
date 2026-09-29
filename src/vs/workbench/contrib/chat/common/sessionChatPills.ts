@@ -175,6 +175,11 @@ export class SessionChatPillVisibility extends Disposable implements ISessionCha
 	}
 
 	isVisible(kind: SessionChatPillKind, reader: IReader | undefined): boolean {
+// WODE-START
+		if (kind === SessionChatPillKind.Changes) {
+			return false;
+		}
+// WODE-END
 		return !isSessionChatPillHideable(kind) || !this._hiddenKinds.read(reader).includes(kind);
 	}
 

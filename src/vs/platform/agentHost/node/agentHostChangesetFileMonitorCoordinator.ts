@@ -15,6 +15,9 @@ import { AgentHostStateManager, IAgentHostStateManager } from './agentHostStateM
 import { getEffectiveWorkingDirectories, getEffectiveWorkingDirectory } from './agentConfigurationService.js';
 import { ILogService } from '../../log/common/log.js';
 import { IAgentHostGitStateService } from '../common/agentHostGitStateService.js';
+// WODE-START
+import { SESSION_CHANGES_ENABLED } from '../common/wodeSessionChanges.js';
+// WODE-END
 
 class WatchInterestReferenceCollection extends ReferenceCollection<string> {
 	constructor(
@@ -90,6 +93,11 @@ export class ChangesetFileMonitorCoordinator extends Disposable {
 	}
 
 	trackSessionChanges(subscriptionKey: string, sessionStr: string): void {
+// WODE-START
+		if (!SESSION_CHANGES_ENABLED) {
+			return;
+		}
+// WODE-END
 		if (!this._watchInterestReferences.has(subscriptionKey)) {
 			this._watchInterestReferences.set(subscriptionKey, this._watchInterestCollection.acquire(sessionStr));
 		}
@@ -128,6 +136,11 @@ export class ChangesetFileMonitorCoordinator extends Disposable {
 	}
 
 	onSessionTurnActiveChanged(sessionStr: string, active: boolean): void {
+// WODE-START
+		if (!SESSION_CHANGES_ENABLED) {
+			return;
+		}
+// WODE-END
 		this._activeTurnSequencer.queue(sessionStr, async () => {
 			if (active) {
 				await this._markSessionActive(sessionStr);

@@ -33,6 +33,9 @@ import { IChangesViewService } from '../common/changesViewService.js';
 import { AccessibleViewRegistry } from '../../../../platform/accessibility/browser/accessibleViewRegistry.js';
 import { SessionsChangesAccessibilityHelp } from './sessionsChangesAccessibilityHelp.js';
 import { IAgentWorkbenchLayoutService } from '../../../browser/workbench.js';
+// WODE-START
+import { SESSION_CHANGES_ENABLED } from '../../../../platform/agentHost/common/wodeSessionChanges.js';
+// WODE-END
 
 /**
  * Registers the custom single-pane Changes editor (multi-diff pane with the header
@@ -49,6 +52,11 @@ class SinglePaneChangesEditorContribution extends Disposable implements IWorkben
 	) {
 		super();
 
+// WODE-START
+		if (!SESSION_CHANGES_ENABLED) {
+			return;
+		}
+// WODE-END
 		if (!layoutService.isSinglePaneLayoutEnabled) {
 			return;
 		}
@@ -74,7 +82,9 @@ const changesViewIcon = registerIcon('changes-view-icon', Codicon.gitCompare, lo
 
 const viewContainersRegistry = Registry.as<IViewContainersRegistry>(ViewContainerExtensions.ViewContainersRegistry);
 
-const changesViewContainer = viewContainersRegistry.registerViewContainer({
+// WODE-START
+const changesViewContainer = SESSION_CHANGES_ENABLED ? viewContainersRegistry.registerViewContainer({
+// WODE-END
 	id: CHANGES_VIEW_CONTAINER_ID,
 	title: localize2('changes', 'Changes'),
 	icon: changesViewIcon,
@@ -94,7 +104,9 @@ const changesViewContainer = viewContainersRegistry.registerViewContainer({
 		order: 1,
 	},
 	windowEnablement: WindowEnablement.Sessions
-}, ViewContainerLocation.AuxiliaryBar);
+// WODE-START
+}, ViewContainerLocation.AuxiliaryBar) : undefined;
+// WODE-END
 
 const viewsRegistry = Registry.as<IViewsRegistry>(ViewContainerExtensions.ViewsRegistry);
 
@@ -115,6 +127,11 @@ class ChangesViewContribution extends Disposable implements IWorkbenchContributi
 	) {
 		super();
 
+// WODE-START
+		if (!changesViewContainer) {
+			return;
+		}
+// WODE-END
 		const ctor = layoutService.isSinglePaneLayoutEnabled ? SinglePaneChangesViewPane : ChangesViewPane;
 		viewsRegistry.registerViews([{
 			id: CHANGES_VIEW_ID,

@@ -25,6 +25,9 @@ import { isIChatSessionFileChange2 } from '../../../../../workbench/contrib/chat
 import { changesetFileToChange } from './agentHostDiffs.js';
 import { AgentHostPullRequestCreation } from './agentHostPullRequestCreation.js';
 import { IAgentHostAdapterOptions } from './baseAgentHostSessionsProvider.js';
+// WODE-START
+import { SESSION_CHANGES_ENABLED } from '../../../../../platform/agentHost/common/wodeSessionChanges.js';
+// WODE-END
 
 export interface IAgentHostChangeset extends Changeset {
 	/**
@@ -79,6 +82,11 @@ export function createChangesets(
 	isActiveSessionObs: IObservable<boolean>,
 	changesets: readonly IAgentHostChangeset[] | undefined,
 ): readonly ISessionChangeset[] {
+// WODE-START
+	if (!SESSION_CHANGES_ENABLED) {
+		return [];
+	}
+// WODE-END
 	if (!changesets) {
 		return [];
 	}

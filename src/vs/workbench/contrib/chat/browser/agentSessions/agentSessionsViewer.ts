@@ -430,6 +430,11 @@ export class AgentSessionRenderer extends Disposable implements ICompressibleTre
 		// Status
 		const hasStatus = this.renderStatus(session, template);
 
+// WODE-START
+		// Hide inline diff stats without disabling the change actions above.
+		hasDiff = false;
+// WODE-END
+
 		// When in progress with a description, only show description in the details row
 		const hideDetails = hasDescription && isSessionInProgressStatus(session.element.status);
 		template.badge.classList.toggle('has-badge', hasBadge && !hideDetails);

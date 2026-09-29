@@ -17,6 +17,9 @@ import { IInstantiationService } from '../../instantiation/common/instantiation.
 import { readAgentMergeSessionState } from '../common/agentMerge.js';
 import { isAhpChatChannel, parseSubagentSessionUri, type SessionConfigState } from '../common/state/sessionState.js';
 import { getSummaryChangesetKind } from './agentHostChangesetSummary.js';
+// WODE-START
+import { SESSION_CHANGES_ENABLED } from '../common/wodeSessionChanges.js';
+// WODE-END
 
 /**
  * Raw metadata blob values for the session DB, batch-read by the caller.
@@ -199,6 +202,11 @@ export class AgentHostChangesetCoordinator extends Disposable {
 
 	/** Installs implicit summary interest once state exists, including after a concurrent cold restore. */
 	ensureSessionSubscription(session: string): void {
+// WODE-START
+		if (!SESSION_CHANGES_ENABLED) {
+			return;
+		}
+// WODE-END
 		if (
 			!this._stateManager.getSessionState(session) ||
 			this._changesetSubscriptions.getSessionSubscriptions(session).has(session)

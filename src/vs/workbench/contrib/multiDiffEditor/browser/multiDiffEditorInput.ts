@@ -31,6 +31,10 @@ import { IEditorResolverService, RegisteredEditorPriority } from '../../../servi
 import { ILanguageSupport, ITextFileEditorModel, ITextFileService, TextFileOperationError, TextFileOperationResult } from '../../../services/textfile/common/textfiles.js';
 import { MultiDiffEditorIcon } from './icons.contribution.js';
 import { IMultiDiffSourceResolverService, IResolvedMultiDiffSource, MultiDiffEditorItem } from './multiDiffSourceResolverService.js';
+// WODE-START
+import { SESSION_CHANGES_ENABLED } from '../../../../platform/agentHost/common/wodeSessionChanges.js';
+import { IWorkbenchEnvironmentService } from '../../../services/environment/common/environmentService.js';
+// WODE-END
 
 function isBinaryTextFileOperationError(error: unknown): error is TextFileOperationError {
 	return TextFileOperationError.isTextFileOperationError(error)
@@ -501,6 +505,13 @@ export class MultiDiffEditorSerializer implements IEditorSerializer {
 	deserialize(instantiationService: IInstantiationService, serializedEditor: string): EditorInput | undefined {
 		try {
 			const data = parse(serializedEditor) as ISerializedMultiDiffEditorInput;
+// WODE-START
+			if (!SESSION_CHANGES_ENABLED
+				&& URI.parse(data.multiDiffSourceUri).scheme === 'changes-multi-diff-source'
+				&& instantiationService.invokeFunction(accessor => accessor.get(IWorkbenchEnvironmentService).isSessionsWindow)) {
+				return undefined;
+			}
+// WODE-END
 			return MultiDiffEditorInput.fromSerialized(data, instantiationService);
 		} catch (err) {
 			onUnexpectedError(err);

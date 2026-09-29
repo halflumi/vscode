@@ -6,3 +6,13 @@
 - Enable in-app updates from local installers without an upstream update feed.
 - Preserve the built-in Copilot SDK and avoid dependency-copy races during packaging.
 - Adapt formatting and hygiene to downstream conventions.
+
+## Wode: workbench UI
+
+- Use Ctrl+Enter to start new chats in Agents.
+- Hide inline diff statistics in session lists.
+- Hide the Changes pill.
+- Disable automatic session Changes computation and Git-diff monitoring.
+- Disable chat-session hover previews.
+- Replace the context-usage spinner with text.
+- Perf: Batch subagent finalization when rendering completed chat responses.
