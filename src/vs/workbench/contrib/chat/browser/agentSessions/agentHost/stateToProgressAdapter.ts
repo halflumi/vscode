@@ -972,7 +972,9 @@ export function turnsToHistory(backendSession: URI, turns: readonly Turn[], part
 	const history: IChatSessionHistoryItem[] = [];
 	for (const turn of turns) {
 		const rawModelId = turn.usage?.model;
-		const modelId = lookup?.toLanguageModelId(turn.message.model?.id ?? rawModelId);
+// WODE-START
+		const modelId = lookup?.toLanguageModelId(turn.message.model?.id);
+// WODE-END
 		const details = lookup?.toResponseDetails(rawModelId, turn.usage);
 
 		// Request

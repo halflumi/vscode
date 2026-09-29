@@ -3021,6 +3021,7 @@ export default defineConfig(
 			'src/vs/platform/agentHost/node/copilot/copilotAgentSession.ts',
 			'src/vs/platform/agentHost/node/copilot/copilotSessionLauncher.ts',
 			'src/vs/platform/agentHost/node/copilot/mapSessionEvents.ts',
+			'src/vs/workbench/contrib/chat/browser/agentSessions/agentHost/agentHostSessionHandler.ts',
 		],
 		rules: { 'no-duplicate-imports': 'off' },
 	},

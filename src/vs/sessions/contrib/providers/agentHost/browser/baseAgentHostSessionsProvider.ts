@@ -77,6 +77,7 @@ import { mapProtocolStatus } from './agentHostDiffs.js';
 import { createActiveSessionSubscriptionObs, createChangesets, IAgentHostChangeset, selectMostRecentChatUri } from './agentHostSessionChangesets.js';
 import { createSessionOutputObs, ISessionOutputObs } from './agentHostSessionFiles.js';
 // WODE-START
+import { wodeReadSessionWork, wodeSessionWorkLabel } from '../../../../../platform/agentHost/common/agentSessionWorkWode.js';
 import { wodeReadDisabledCustomizations } from './wodeDisabledCustomizations.js';
 // WODE-END
 
@@ -854,6 +855,9 @@ export class AgentHostSessionAdapter extends Disposable implements ISession {
 	// mutated via {@link BaseAgentHostSessionsProvider.setSessionReadState}.
 	readonly isRead = observableValue('isRead', true);
 	readonly description: IObservable<IMarkdownString | undefined>;
+// WODE-START
+	readonly wodeBackgroundActivity: IObservable<string | undefined>;
+// WODE-END
 	readonly lastTurnEnd: ISettableObservable<Date | undefined>;
 	readonly gitHubInfo: IObservable<IGitHubInfo | undefined>;
 
@@ -1127,8 +1131,17 @@ export class AgentHostSessionAdapter extends Disposable implements ISession {
 			const visible = _sessionsService.visibleSessions.read(reader).some(session => isEqual(session?.resource, this.resource));
 			return _options.loading.read(reader) || (visible && chatCatalogLoading.read(reader));
 		});
+// WODE-START
+		this.wodeBackgroundActivity = derived(this, reader =>
+			wodeReadSessionWork(this._metaObs.read(reader)) === 'terminal' ? wodeSessionWorkLabel('terminal') : undefined);
+// WODE-END
 		this.description = derivedOpts<IMarkdownString | undefined>({ owner: this, equalsFn: markdownStringEquals }, reader => {
 			const status = this.status.read(reader);
+// WODE-START
+			if (status === SessionStatus.InProgress && wodeReadSessionWork(this._metaObs.read(reader)) === 'subagents') {
+				return new MarkdownString().appendText(wodeSessionWorkLabel('subagents'));
+			}
+// WODE-END
 			if (status === SessionStatus.InProgress || status === SessionStatus.NeedsInput) {
 				const activity = this._activity.read(reader);
 				if (activity) {

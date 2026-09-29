@@ -32,6 +32,10 @@ import { IInstantiationService } from '../../../../../platform/instantiation/com
 import { IAction } from '../../../../../base/common/actions.js';
 import { ILogService } from '../../../../../platform/log/common/log.js';
 
+// WODE-START
+import { wodeSyncActiveChatInputMode } from './agentHostAgentPickerWode.js';
+// WODE-END
+
 const IsActiveSessionAgentHost = ContextKeyExpr.or(
 	ContextKeyExpr.equals(SessionProviderIdContext.key, LOCAL_AGENT_HOST_PROVIDER_ID),
 	ContextKeyExpr.regex(SessionProviderIdContext.key, REMOTE_AGENT_HOST_PROVIDER_RE),
@@ -115,6 +119,10 @@ class AgentHostAgentPickerContribution extends Disposable implements IWorkbenchC
 		this._register(autorun(reader => {
 			const session = sessionsService.activeSession.read(reader);
 			const selectedAgentUri = session?.mode.read(reader)?.id;
+// WODE-START
+			// Agent mode is chat-specific, so switching chats must rerun the synchronization below.
+			session?.activeChat.read(reader);
+// WODE-END
 
 			const isUntitled = session?.status.read(reader) === SessionStatus.Untitled;
 			this._syncChatInputMode(session, selectedAgentUri, sessionsProvidersService);
@@ -166,6 +174,12 @@ class AgentHostAgentPickerContribution extends Disposable implements IWorkbenchC
 		if (!session || !this._getProvider(session, sessionsProvidersService)) {
 			return;
 		}
+
+// WODE-START
+		if (wodeSyncActiveChatInputMode(session, this.chatService, this.chatWidgetService, this.logService)) {
+			return;
+		}
+// WODE-END
 
 		const chatModel = this.chatService.getSession(session.resource);
 		const currentMode = chatModel?.inputModel.state.get()?.mode;

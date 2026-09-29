@@ -9,6 +9,9 @@ import { ExportAgentHostDebugLogsAction } from './actions/exportAgentHostDebugLo
 import { ForkConversationAction } from './actions/chatForkActions.js';
 import { IChatResponseFileChangesService } from './chatResponseFileChangesService.js';
 import { EditorChatResponseFileChangesService } from './editorChatResponseFileChangesService.js';
+// WODE-START
+import './actions/wodeChatRun.js';
+// WODE-END
 
 registerAction2(ForkConversationAction);
 registerAction2(ExportAgentHostDebugLogsAction);

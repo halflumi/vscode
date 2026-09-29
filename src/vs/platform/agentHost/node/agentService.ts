@@ -5458,6 +5458,24 @@ export class AgentService extends Disposable implements IAgentService {
 
 	// ---- Protocol methods ---------------------------------------------------
 
+// WODE-START
+	async wodeStopBackgroundTerminals(chat: URI): Promise<void> {
+		const state = this._stateManager.getChatState(chat.toString());
+		if (!state) {
+			throw new Error('The conversation is no longer available.');
+		}
+		if (state.activeTurn) {
+			throw new Error('Cannot stop background terminals while a turn is active.');
+		}
+		const session = URI.parse(parseRequiredSessionUriFromChatUri(chat));
+		const provider = this._providerService.getProviderForSession(session);
+		if (!provider?.chats.wodeStopBackgroundTerminals) {
+			throw new Error('This conversation does not support stopping background terminals.');
+		}
+		await provider.chats.wodeStopBackgroundTerminals(chat, this._chatContext(session, chat));
+	}
+// WODE-END
+
 	async createTerminal(params: CreateTerminalParams): Promise<void> {
 		await this._terminalManager.createTerminal(params);
 	}

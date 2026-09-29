@@ -1369,7 +1369,10 @@ class SessionItemRenderer implements ITreeRenderer<SessionListItem, FuzzyScore, 
 
 			const parts: HTMLElement[] = [];
 
-			const statusMessage = getSessionStatusMessage(sessionStatus, description);
+// WODE-START
+			const statusMessage = getSessionStatusMessage(sessionStatus, description)
+				?? (sessionStatus === SessionStatus.Completed ? element.wodeBackgroundActivity?.read(reader) : undefined);
+// WODE-END
 			if (sessionStatus !== SessionStatus.InProgress) {
 				let icon: ThemeIcon;
 				if (isQuickChat) {
@@ -2325,6 +2328,12 @@ class SessionsAccessibilityProvider {
 			if (inputNeededMessage) {
 				label = localize('sessionItemInputNeededMessageAria', "{0}, {1}", label, renderAsPlaintext(inputNeededMessage, { omitMarkdownSyntax: true }));
 			}
+// WODE-START
+			const backgroundActivity = status === SessionStatus.Completed && !this.options?.compact?.() ? element.wodeBackgroundActivity?.read(reader) : undefined;
+			if (backgroundActivity) {
+				label = `${label}, ${backgroundActivity}`;
+			}
+// WODE-END
 			const workspace = element.workspace.read(reader);
 			const workspaceLabel = workspace ? getWorkspaceBadgeLabel(workspace) : undefined;
 			if (

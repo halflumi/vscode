@@ -688,8 +688,9 @@ export class SessionDatabase implements ISessionDatabase {
 
 	setTurnCheckpointRef(turnId: string, ref: string): Promise<void> {
 		return this._mutate(async db => {
-			await dbRun(db, 'INSERT OR IGNORE INTO turns (id) VALUES (?)', [turnId]);
+// WODE-START
 			await dbRun(db, 'UPDATE turns SET checkpoint_ref = ? WHERE id = ?', [ref, turnId]);
+// WODE-END
 		});
 	}
 
@@ -734,10 +735,13 @@ export class SessionDatabase implements ISessionDatabase {
 		return this._mutateMetadataAndTurnUsage(async db => {
 			// Delete all turns inserted after the given turn (by rowid order),
 			// keeping the given turn itself. Turn-owned child records cascade-delete.
+// WODE-START
+			// Reopened sessions use SDK event IDs; match the boundary lookup in getNextTurnEventId.
 			await dbRun(db,
-				`DELETE FROM turns WHERE rowid > (SELECT rowid FROM turns WHERE id = ?)`,
+				`DELETE FROM turns WHERE rowid > (SELECT rowid FROM turns WHERE id = ?1 OR event_id = ?1 LIMIT 1)`,
 				[turnId],
 			);
+// WODE-END
 			await this._deleteWorkspaceTransitionMarkerIfEmpty(db);
 		});
 	}

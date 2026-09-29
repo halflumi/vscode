@@ -788,6 +788,9 @@ export class CopilotAgent extends Disposable implements IAgent {
 	 */
 	private _capiModels: readonly IAgentModelInfo[] = [];
 	private _byokModels: readonly IAgentModelInfo[] = [];
+// WODE-START
+	private _wodeByokModelConfiguration = '[]';
+// WODE-END
 
 	/** Model IDs whose long-context tier costs the same as the default tier (free long context). */
 	private readonly _freeLongContextModels = new Set<string>();
@@ -1350,7 +1353,9 @@ export class CopilotAgent extends Disposable implements IAgent {
 
 	/** Number of live chats (default or peer, across all sessions) with an in-flight turn. */
 	private _chatsWithActiveTurn(): number {
-		return this._allLiveSessions().filter(session => session.hasActiveTurn).length;
+// WODE-START
+		return this._allLiveSessions().filter(session => session.wodeHasActiveWork).length;
+// WODE-END
 	}
 
 	protected _createCopilotClient(options: CopilotClientOptions): CopilotClient {
@@ -2140,12 +2145,24 @@ export class CopilotAgent extends Disposable implements IAgent {
 		const rootConfigValue = this._configurationService.getRootValue(platformRootSchema, AgentHostByokModelsEnabledConfigKey);
 		const { enabled, trace } = resolveByokLmEnablement(rootConfigValue);
 		this._logService.trace(`[Copilot] BYOK model publication ${trace}`);
+// WODE-START
+		const byokModels = enabled ? this._byokBridgeRegistry.getModels() : [];
+		const modelConfiguration = JSON.stringify(byokModels);
+		if (this._wodeByokModelConfiguration !== modelConfiguration) {
+			this._wodeByokModelConfiguration = modelConfiguration;
+			for (const session of new Set([...this._sessionsPendingRegistration.values(), ...this._allLiveSessions()])) {
+				session.wodeInvalidateModelConfiguration();
+			}
+		}
+// WODE-END
 		if (!enabled) {
 			this._byokModels = [];
 			this._publishModels();
 			return;
 		}
-		this._byokModels = this._byokBridgeRegistry.getModels().map((m): IAgentModelInfo => {
+// WODE-START
+		this._byokModels = byokModels.map((m): IAgentModelInfo => {
+// WODE-END
 			const byokMeta = createAgentModelByokMeta(m.modelIdentifier);
 			const thinkingLevel = this._createThinkingLevelConfigSchemaProperty(m.supportedReasoningEfforts, m.defaultReasoningEffort, m.id);
 			return {
@@ -3264,6 +3281,15 @@ export class CopilotAgent extends Disposable implements IAgent {
 			return this._changeAgent(chatUri, agent, context);
 		},
 		getMessages: (chat: URI, context: URI | IAgentChatContext): Promise<readonly Turn[]> => this._getChatMessages(chat, context),
+// WODE-START
+		wodeStopBackgroundTerminals: async (chat: URI): Promise<void> => {
+			const target = this._findChatByUri(chat);
+			if (!target || !isEqual(target.chatChannelUri, chat)) {
+				throw new Error('No live conversation is available to stop background terminals.');
+			}
+			await target.wodeStopBackgroundTerminals();
+		},
+// WODE-END
 	};
 
 	getTurnDiagnosticSnapshot(chat: URI, turnId: string): IAgentTurnDiagnosticSnapshot {
@@ -3480,7 +3506,7 @@ export class CopilotAgent extends Disposable implements IAgent {
 	// The SDK's live options.update excludes infiniteSessions, so threshold changes
 	// must detach and resume the same session with new launch configuration.
 	private async _wodeShouldRefreshCompactionThreshold(entry: CopilotAgentSession, configurationResource: URI): Promise<boolean> {
-		if (entry.wodeAppliedCompactionThreshold === this._wodeCurrentCompactionThreshold(configurationResource) || entry.hasActiveTurn) {
+		if (entry.wodeAppliedCompactionThreshold === this._wodeCurrentCompactionThreshold(configurationResource) || entry.wodeHasActiveWork) {
 			return false;
 		}
 		if (await entry.hasRunningDetachedShells()) {
@@ -3488,7 +3514,7 @@ export class CopilotAgent extends Disposable implements IAgent {
 		}
 		// Re-read after the async shell query so a quick change back to the applied
 		// value, or work that started meanwhile, cannot trigger a stale refresh.
-		return !entry.hasActiveTurn && entry.wodeAppliedCompactionThreshold !== this._wodeCurrentCompactionThreshold(configurationResource);
+		return !entry.wodeHasActiveWork && entry.wodeAppliedCompactionThreshold !== this._wodeCurrentCompactionThreshold(configurationResource);
 	}
 // WODE-END
 
@@ -3504,13 +3530,16 @@ export class CopilotAgent extends Disposable implements IAgent {
 			const activeClient = this._activeClients.get(current.configurationResource);
 			const currentSnapshot = activeClient ? await activeClient.snapshot(current.chatKey) : undefined;
 // WODE-START
-			const refreshReason = (entry.requiresRestartAfterWorkingDirectoryChange
+			let refreshReason = entry.requiresRestartAfterWorkingDirectoryChange
 				? 'workingDirectoryChanged'
 				: activeClient && currentSnapshot
 					? await activeClient.getRestartReason(entry.appliedSnapshot, current.chatKey, currentSnapshot)
-					: undefined)
-				?? (entry.wodeRequiresModelConfigurationRefresh ? 'modelConfigurationChanged' : undefined)
-				?? (await this._wodeShouldRefreshCompactionThreshold(entry, current.configurationResource) ? 'compactionThresholdChanged' : undefined);
+					: undefined;
+			if (!refreshReason) {
+				const refreshCompactionThreshold = await this._wodeShouldRefreshCompactionThreshold(entry, current.configurationResource);
+				refreshReason = (entry.wodeRequiresModelConfigurationRefresh ? 'modelConfigurationChanged' : undefined)
+					?? (refreshCompactionThreshold ? 'compactionThresholdChanged' : undefined);
+			}
 // WODE-END
 			if (refreshReason) {
 				this._logService.info(`[Copilot:${current.configurationId}] Session configuration changed, refreshing session: operation=resumeTurn, sdkSessionId=${entry.sessionId}, chat=${current.chatKey}, turnId=${turnId}, reason=${refreshReason}`);
@@ -4285,15 +4314,20 @@ export class CopilotAgent extends Disposable implements IAgent {
 				[...new Set(entry.appliedDisabledRootMcpServers)].sort(),
 				[...new Set(currentDisabledRootMcpServers)].sort(),
 			);
-			const refreshReason = (entry?.requiresRestartAfterWorkingDirectoryChange ? 'workingDirectoryChanged' : undefined)
+// WODE-START
+			let refreshReason = (entry?.requiresRestartAfterWorkingDirectoryChange ? 'workingDirectoryChanged' : undefined)
+// WODE-END
 				?? (rootsChanged ? 'additionalDirectoriesChanged' : undefined)
 				?? structuralRestartReason
 				?? (disabledRootMcpServersChanged ? 'disabledRootMcpServersChanged' : undefined)
 				?? (entry?.requiresMcpLaunchConfigurationRefresh ? 'mcpLaunchConfigurationRefresh' : undefined)
 // WODE-START
-				?? (entry?.requiresControlPlaneResync ? 'controlPlaneResync' : undefined)
-				?? (entry?.wodeRequiresModelConfigurationRefresh ? 'modelConfigurationChanged' : undefined)
-				?? (entry && await this._wodeShouldRefreshCompactionThreshold(entry, current.configurationResource) ? 'compactionThresholdChanged' : undefined);
+				?? (entry?.requiresControlPlaneResync ? 'controlPlaneResync' : undefined);
+			if (entry && !refreshReason) {
+				const refreshCompactionThreshold = await this._wodeShouldRefreshCompactionThreshold(entry, current.configurationResource);
+				refreshReason = (entry.wodeRequiresModelConfigurationRefresh ? 'modelConfigurationChanged' : undefined)
+					?? (refreshCompactionThreshold ? 'compactionThresholdChanged' : undefined);
+			}
 // WODE-END
 			if (entry && refreshReason) {
 				this._logService.info(`[Copilot:${current.configurationId}] Session configuration changed, refreshing session: operation=sendMessage, sdkSessionId=${entry.sessionId}, chat=${current.chatKey}, turnId=${turnId ?? '(none)'}, reason=${refreshReason}, clients=[${activeClient ? [...activeClient.toolSet.clientIds()].join(', ') || '(none)' : '(none)'}]`);
@@ -4873,9 +4907,11 @@ export class CopilotAgent extends Disposable implements IAgent {
 		if (!target) {
 			return true;
 		}
-		if (target.hasActiveTurn) {
+// WODE-START
+		if (target.wodeHasActiveWork) {
 			return false;
 		}
+// WODE-END
 		if (await target.hasRunningDetachedShells()) {
 			this._logService.info(`[Copilot:${target.sessionId}] Deferring idle release while a detached shell is running`);
 			return false;
@@ -4891,9 +4927,11 @@ export class CopilotAgent extends Disposable implements IAgent {
 		}
 		await lifetime.release(async () => {
 			const target = this._resolveChatContext(chat, operationContext).target;
-			if (!target || target.hasActiveTurn) {
+// WODE-START
+			if (!target || target.wodeHasActiveWork) {
 				return;
 			}
+// WODE-END
 			await this._destroyLiveSession(target, true);
 		});
 	}

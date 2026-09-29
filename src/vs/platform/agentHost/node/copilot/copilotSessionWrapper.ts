@@ -180,6 +180,13 @@ export class CopilotSessionWrapper extends Disposable {
 		return this._onSamplingRequested ??= this._sdkEvent('sampling.requested');
 	}
 
+// WODE-START
+	private _onAssistantIdle: Event<SessionEventPayload<'assistant.idle'>> | undefined;
+	get wodeOnAssistantIdle(): Event<SessionEventPayload<'assistant.idle'>> {
+		return this._onAssistantIdle ??= this._sdkEvent('assistant.idle');
+	}
+// WODE-END
+
 	private _onIdle: Event<SessionEventPayload<'session.idle'>> | undefined;
 	get onIdle(): Event<SessionEventPayload<'session.idle'>> {
 		return this._onIdle ??= this._sdkEvent('session.idle');

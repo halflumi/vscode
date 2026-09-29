@@ -19,6 +19,9 @@ import type { ResolveSessionConfigResult, SessionConfigCompletionsResult } from 
 import { ProtectedResourceMetadata, type Changeset, type ChatOrigin, type ConfigSchema, type MessageAttachment, type ModelSelection, type AgentSelection, type SessionActiveClient, type ToolCallPendingConfirmationState, type ToolDefinition, ChangesSummary } from './state/protocol/state.js';
 import type { AuthRequiredParams, SessionAction, ChatAction } from './state/sessionActions.js';
 import { ChatInputResponseKind, ChatOriginKind, SessionStatus, buildSubagentChatUri, parseRequiredSessionUriFromChatUri, type AgentCapabilities, type ClientPluginCustomization, type Customization, type ISessionFolderPickerDecision, type Message, type PendingMessage, type ChatInputAnswer, type SessionMeta, type ToolCallResult, type Turn, type PolicyState } from './state/sessionState.js';
+// WODE-START
+import type { IWodeSessionWorkSignal } from './agentSessionWorkWode.js';
+// WODE-END
 
 /** Error returned when the Agent Host process cannot be started. */
 export class AgentHostStartError extends Error {
@@ -816,6 +819,10 @@ export interface IAgentChats {
 
 	/** Reconstruct the turns for `chat` (used on restore). */
 	getMessages(chat: URI, context: AgentChatOperationContext): Promise<readonly Turn[]>;
+// WODE-START
+	/** Stop only attached background shell tasks belonging to this idle chat. */
+	wodeStopBackgroundTerminals?(chat: URI, context: AgentChatOperationContext): Promise<void>;
+// WODE-END
 }
 
 export interface IAgentResolveChatConfigParams {
@@ -865,7 +872,10 @@ export type AgentSignal =
 	| IAgentSubagentStartedSignal
 	| IAgentSubagentResumedSignal
 	| IAgentSubagentCompletedSignal
-	| IAgentSteeringConsumedSignal;
+	| IAgentSteeringConsumedSignal
+// WODE-START
+	| IWodeSessionWorkSignal;
+// WODE-END
 
 /**
  * Carries a protocol {@link SessionAction} produced by an agent. The host

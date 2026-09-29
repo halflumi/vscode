@@ -87,6 +87,9 @@ import { stripProxyErrorMarker, toChatErrorMeta, tryParseForwardedChatError } fr
 import { customChatTitleMetadataKey, customChatTitleSourceMetadataKey, SESSION_CUSTOM_TITLE_SOURCE_KEY } from './shared/persistSessionMetadata.js';
 import { targetForMcpServer, targetForPlugin } from './shared/customizationEnablementGate.js';
 import { IAgentHostWorktreeIsolation } from './shared/worktreeIsolation.js';
+// WODE-START
+import { wodeWithSessionWork } from '../common/agentSessionWorkWode.js';
+// WODE-END
 
 /**
  * Options for constructing an {@link AgentSideEffects} instance.
@@ -582,6 +585,17 @@ export class AgentSideEffects extends Disposable {
 	 * once the `subagent_started` arrives.
 	 */
 	private _handleAgentSignal(agent: IAgent, signal: AgentSignal): void {
+// WODE-START
+		if (signal.kind === 'wode_session_work') {
+			const chat = signal.chat.toString();
+			const session = parseRequiredSessionUriFromChatUri(chat);
+			const state = this._stateManager.getSessionState(session);
+			if (state) {
+				this._stateManager.setSessionMeta(session, wodeWithSessionWork(state._meta, chat, signal.work));
+			}
+			return;
+		}
+// WODE-END
 		if (signal.kind === 'subagent_started') {
 			this._handleSubagentStarted(signal.chat.toString(), signal.toolCallId, signal.agentName, signal.agentDisplayName, signal.agentDescription, signal.taskPrompt, signal.parentToolCallId, signal.taskModelSource);
 			this._drainPendingSubagentSignals(signal.chat.toString(), signal.toolCallId);
@@ -1775,9 +1789,14 @@ export class AgentSideEffects extends Disposable {
 				failureStage = 'modelSelection';
 				selectionUpdates.push(agent.chats.changeModel(chatUri, message.model, clientOperationContext));
 			}
-			selectionUpdates.push(agent.chats.changeAgent(chatUri, message.agent, clientOperationContext).catch(err => {
-				this._logService.error('[AgentSideEffects] changeAgent failed', err);
-			}));
+// WODE-START
+			// changeAgent(undefined) clears the selection; agent-origin messages can omit it.
+			if (message.origin.kind !== MessageKind.Agent || message.agent !== undefined) {
+				selectionUpdates.push(agent.chats.changeAgent(chatUri, message.agent, clientOperationContext).catch(err => {
+					this._logService.error('[AgentSideEffects] changeAgent failed', err);
+				}));
+			}
+// WODE-END
 
 			await Promise.all(selectionUpdates);
 

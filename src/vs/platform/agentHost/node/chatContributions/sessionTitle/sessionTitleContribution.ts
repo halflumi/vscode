@@ -67,6 +67,17 @@ export class SessionTitleContribution extends Disposable implements IAgentHostCh
 			return;
 		}
 
+// WODE-START
+		const wodeDefaultChat = this._stateManager.getSessionState(observed.session)?.defaultChat;
+		if (wodeDefaultChat) {
+			this._stateManager.updateChatTitle(observed.session, wodeDefaultChat, observed.action.title);
+			this._persistSessionMetadata(wodeDefaultChat, SESSION_CUSTOM_TITLE_KEY, observed.action.title);
+			this._persistSessionMetadata(wodeDefaultChat, SESSION_CUSTOM_TITLE_SOURCE_KEY, AGENT_HOST_TITLE_SOURCE_USER);
+			this._persistSessionMetadata(observed.session, customChatTitleMetadataKey(wodeDefaultChat), observed.action.title);
+			this._persistSessionMetadata(observed.session, customChatTitleSourceMetadataKey(wodeDefaultChat), AGENT_HOST_TITLE_SOURCE_USER);
+			this._titleController.markTitleRenamed(observed.session, wodeDefaultChat, observed.action.title);
+		}
+// WODE-END
 		this._persistSessionMetadata(observed.channel, SESSION_CUSTOM_TITLE_KEY, observed.action.title);
 		this._persistSessionMetadata(observed.channel, SESSION_CUSTOM_TITLE_SOURCE_KEY, AGENT_HOST_TITLE_SOURCE_USER);
 		this._titleController.markTitleRenamed(observed.channel);

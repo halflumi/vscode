@@ -20,6 +20,9 @@ import { IAgentHostUntitledProvisionalSessionService } from './agentHostUntitled
 import { IAgentHostImportConversationStore } from './agentHostImportConversationStore.js';
 import { IAgentHostNewSessionFolderService } from './agentHostNewSessionFolderService.js';
 import { AgentHostSessionListStore, type IAgentHostSessionListDelta } from './agentHostSessionListStore.js';
+// WODE-START
+import { wodeReadSessionWork, wodeSessionWorkLabel, type WodeSessionWork } from '../../../../../../platform/agentHost/common/agentSessionWorkWode.js';
+// WODE-END
 
 function mapSessionStatus(status: SessionStatus | undefined): ChatSessionStatus {
 	if (status !== undefined && (status & SessionStatus.InputNeeded) === SessionStatus.InputNeeded) {
@@ -214,6 +217,9 @@ export class AgentHostSessionListController extends Disposable implements IChatS
 			modifiedAt: Date.parse(summary.modifiedAt),
 			changesSummary: summary.changes,
 			adoptable: readSessionEhcliAdoptable(summary._meta),
+// WODE-START
+			work: wodeReadSessionWork(summary._meta),
+// WODE-END
 		});
 	}
 
@@ -229,9 +235,16 @@ export class AgentHostSessionListController extends Disposable implements IChatS
 		changesSummary?: ChangesSummary;
 		/** Un-adopted legacy Copilot CLI session surfaced as adoptable; must not be passively restored. */
 		adoptable?: boolean;
+// WODE-START
+		work?: WodeSessionWork;
+// WODE-END
 	}): IChatSessionItem {
 		const inProgress = opts.status !== undefined && (opts.status & SessionStatus.InProgress) !== 0;
-		const description = inProgress && opts.activity ? opts.activity : this._description;
+// WODE-START
+		const description = mapSessionStatus(opts.status) === ChatSessionStatus.InProgress && opts.work === 'subagents'
+			? wodeSessionWorkLabel('subagents')
+			: inProgress && opts.activity ? opts.activity : this._description;
+// WODE-END
 		const metadata = opts.adoptable
 			? { ...(this._buildMetadata(opts.workingDirectory) ?? {}), [SESSION_META_EHCLI_ADOPTABLE_KEY]: true }
 			: this._buildMetadata(opts.workingDirectory);
@@ -241,6 +254,11 @@ export class AgentHostSessionListController extends Disposable implements IChatS
 			description,
 			iconPath: getAgentSessionProviderIcon(this._sessionType),
 			status: mapSessionStatus(opts.status),
+// WODE-START
+			badge: opts.work === 'terminal' && mapSessionStatus(opts.status) === ChatSessionStatus.Completed
+				? wodeSessionWorkLabel('terminal')
+				: undefined,
+// WODE-END
 			archived: opts.status !== undefined && (opts.status & SessionStatus.IsArchived) === SessionStatus.IsArchived,
 			// Without a host-provided status there is no opinion on read state —
 			// a pending new session, or a cold one the host has no record for.

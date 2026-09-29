@@ -261,6 +261,9 @@ export class VisibleSession extends Disposable implements IActiveSession {
 	get isArchived() { return this._session.isArchived; }
 	get isRead() { return this._session.isRead; }
 	get description() { return this._session.description; }
+// WODE-START
+	get wodeBackgroundActivity() { return this._session.wodeBackgroundActivity; }
+// WODE-END
 	get lastTurnEnd() { return this._session.lastTurnEnd; }
 	get chats() { return this._session.chats; }
 	get mainChat() { return this._session.mainChat; }
@@ -314,6 +317,9 @@ class ResourceOverrideSession implements ISession {
 	get isArchived() { return this._session.isArchived; }
 	get isRead() { return this._session.isRead; }
 	get description() { return this._session.description; }
+// WODE-START
+	get wodeBackgroundActivity() { return this._session.wodeBackgroundActivity; }
+// WODE-END
 	get lastTurnEnd() { return this._session.lastTurnEnd; }
 	get chats() { return this._session.chats; }
 	get mainChat() { return this._session.mainChat; }

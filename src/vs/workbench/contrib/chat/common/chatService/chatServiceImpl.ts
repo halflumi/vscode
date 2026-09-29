@@ -1444,6 +1444,9 @@ export class ChatService extends Disposable implements IChatService {
 			// once it loads. Capturing before those steps avoids reading them back
 			// after the untitled entry may have changed during materialization.
 			const initialSessionOptions = this.chatSessionService.getSessionOptions(untitledResource);
+// WODE-START
+			const initialMode = untitledModel.inputModel.state.get()?.mode;
+// WODE-END
 
 			const newItem = await this.chatSessionService.createNewChatSessionItem(getChatSessionType(untitledResource), { prompt: requestText, command: commandPart?.text, initialSessionOptions, untitledResource }, CancellationToken.None);
 			if (!newItem) {
@@ -1472,6 +1475,11 @@ export class ChatService extends Disposable implements IChatService {
 			// model it was meant to run on carries over. The accepted caller transfers the submitted
 			// mode after pending-request arbitration.
 			realModel.inputModel.setIntendedModel(untitledModel.inputModel.intendedModel);
+// WODE-START
+			if (initialMode) {
+				realModel.inputModel.setState({ ...realModel.inputModel.state.get(), mode: initialMode });
+			}
+// WODE-END
 
 			// Publish the forward mapping only after a successful load (see
 			// `setMaterializedSessionResource`).

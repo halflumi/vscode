@@ -382,6 +382,9 @@ export class AgentHostCheckpointService extends Disposable implements IAgentHost
 			for (let i = 0; i < turnIds.length; i++) {
 				const refName = refByTurn.get(i + 1);
 				if (refName) {
+// WODE-START
+					await ref.object.createTurn(turnIds[i]);
+// WODE-END
 					await ref.object.setTurnCheckpointRef(turnIds[i], refName);
 				}
 			}

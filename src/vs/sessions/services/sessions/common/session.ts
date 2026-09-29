@@ -822,6 +822,10 @@ export interface ISession {
 	readonly isRead: IObservable<boolean>;
 	/** Status description shown while the session is active (e.g., current agent action). */
 	readonly description: IObservable<IMarkdownString | undefined>;
+// WODE-START
+	/** Non-blocking background activity, displayed only for completed sessions. */
+	readonly wodeBackgroundActivity?: IObservable<string | undefined>;
+// WODE-END
 	/** Timestamp of when the last agent turn ended, if any. */
 	readonly lastTurnEnd: IObservable<Date | undefined>;
 	/** The chats belonging to this session group. */

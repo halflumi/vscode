@@ -87,6 +87,13 @@ class ChatCommandLineHandler extends Disposable {
 		this._register({ dispose: () => ipcRenderer.removeListener('vscode:handleChatRequest', handleChatRequest) });
 
 		const handleOpenChatSession = (_: unknown, ...args: unknown[]) => {
+// WODE-START
+			// "Open in Editor" already selects the session; suppress its second chat-opening side effect.
+			const openChatSessionFromIpc = false;
+			if (!openChatSessionFromIpc) {
+				return;
+			}
+// WODE-END
 			const sessionUriString = args[0] as string;
 			this.logService.trace('vscode:openChatSession', sessionUriString);
 

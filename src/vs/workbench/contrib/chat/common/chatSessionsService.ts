@@ -439,6 +439,13 @@ export interface IChatSession extends IDisposable {
 	readonly isReadOnly?: IObservable<boolean>;
 	readonly interruptActiveResponseCallback?: () => Promise<boolean>;
 
+// WODE-START
+	readonly wodeBackgroundTerminals?: {
+		readonly canStop: IObservable<boolean>;
+		readonly wodeStop: () => Promise<void>;
+	};
+// WODE-END
+
 	/**
 	 * Event fired when the server initiates a new request (e.g. from a consumed
 	 * queued message). The consumer should create a new request+response pair in

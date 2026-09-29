@@ -151,4 +151,13 @@ export class AgentHostManagementService implements IAgentHostManagementService {
 	getInspectInfo(tryEnable: boolean): Promise<IAgentHostInspectInfo | undefined> {
 		return this._connectionTrackerService.getInspectInfo(tryEnable);
 	}
+
+// WODE-START
+	wodeStopBackgroundTerminals(chat: URI): Promise<void> {
+		if (!this._agentService.wodeStopBackgroundTerminals) {
+			throw new Error('Stopping background terminals is unavailable.');
+		}
+		return this._runMutation(() => this._agentService.wodeStopBackgroundTerminals!(chat));
+	}
+// WODE-END
 }

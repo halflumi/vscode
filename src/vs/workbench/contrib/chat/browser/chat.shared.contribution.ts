@@ -259,6 +259,7 @@ import { ChatPasteProvidersFeature } from './widget/input/editor/chatPasteProvid
 import { QuickChatService } from './widgetHosts/chatQuick.js';
 // WODE-START
 import { SessionConfigKey } from '../../../../platform/agentHost/common/sessionConfigKeys.js';
+import './chatBackgroundTerminalsWode.js';
 // WODE-END
 
 CommandsRegistry.registerCommand('_chat.notifyQuestionCarouselAnswer', (accessor: ServicesAccessor, resolveId: string, answers?: import('../common/chatService/chatService.js').IChatQuestionAnswers) => {

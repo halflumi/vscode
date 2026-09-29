@@ -121,6 +121,11 @@ import { IAgentHostImportConversationStore } from './agentHostImportConversation
 import { activeTurnToProgress, BOOLEAN_TRUE_OPTION_ID, completedToolCallToEditParts, completedToolCallToSerialized, containsAutomaticReplyAnswer, convertProtocolAnswers, convertProtocolPlanReviewResult, createInputRequestCarousel, createInputRequestPlanReview, finalizeToolInvocation, formatTurnResponseDetails, getTerminalContent, getUrlInputRequestPresentation, isSubagentTool, makeAhpTerminalToolSessionId, messageAttachmentsToVariableData, messageToRequestOrigin, messageToRequestSource, messageToVariableData, parseAhpTerminalToolSessionId, rewriteAgentHostLinkTarget, shouldObserveSubagentChat, stringOrMarkdownToString, systemNotificationToChatPart, toolCallAuthenticationServer, toolCallStateToInvocation, toolCallStateToPreparedInvocation, toolCallStateToStreamingInvocation, turnsToHistory, updateRunningToolSpecificData, updateStreamingToolInvocation, usageInfoToAutoModeResolution, usageInfoToChatUsage, usageInfoToQuotas, type IAgentHostToolInvocationOptions, type IToolCallFileEdit, type ITurnModelInfo, type TurnModelLookup } from './stateToProgressAdapter.js';
 import { resolveMcpServerAuthentication, agentHostMcpServerId, modelRequiresAgentAuthentication } from './agentHostAuth.js';
 import { AgentHostSubagentProgress, isUnstartedSubagent } from './agentHostSubagentProgress.js';
+// WODE-START
+import { wodeReadChatWork } from '../../../../../../platform/agentHost/common/agentSessionWorkWode.js';
+import { fromAgentHostUri } from '../../../../../../platform/agentHost/common/agentHostUri.js';
+import { IWodeCopilotAutoRetryService } from './wodeCopilotAutoRetry.js';
+// WODE-END
 export { toolDataToDefinition };
 
 /**
@@ -718,6 +723,9 @@ class AgentHostChatSession extends Disposable implements IChatSession {
 	readonly onDidStartServerRequest = this._onDidStartServerRequest.event;
 
 	readonly interruptActiveResponseCallback: IChatSession['interruptActiveResponseCallback'];
+// WODE-START
+	readonly wodeBackgroundTerminals: IChatSession['wodeBackgroundTerminals'];
+// WODE-END
 	readonly forkSession: IChatSession['forkSession'];
 	readonly renameSession: IChatSession['renameSession'];
 	readonly transferredState: IChatSession['transferredState'];
@@ -736,6 +744,9 @@ class AgentHostChatSession extends Disposable implements IChatSession {
 		historySubagentObservations: IDisposable,
 		onDispose: () => void,
 		interruptActiveResponse: () => boolean,
+// WODE-START
+		stopBackgroundTerminals: (() => Promise<void>) | undefined,
+// WODE-END
 		@ILogService private readonly _logService: ILogService,
 	) {
 		super();
@@ -762,6 +773,19 @@ class AgentHostChatSession extends Disposable implements IChatSession {
 		// can cancel a remote turn at any time. The callback resolves the
 		// current active turn at call time and dispatches ChatTurnCancelled.
 		this.interruptActiveResponseCallback = async () => interruptActiveResponse();
+// WODE-START
+		if (stopBackgroundTerminals) {
+			this.wodeBackgroundTerminals = {
+				canStop: derived(this, reader => {
+					const chat = this._chatState.read(reader).read(reader);
+					const state = this._sessionState.read(reader).read(reader);
+					return !!chat && !chat.activeTurn && !this.isReadOnly.read(reader)
+						&& wodeReadChatWork(state?._meta, chat.resource) === 'terminal';
+				}),
+				wodeStop: stopBackgroundTerminals,
+			};
+		}
+// WODE-END
 
 		this.forkSession = this._forkSession;
 		this.renameSession = this._renameSession;
@@ -1568,7 +1592,10 @@ export class AgentHostSessionHandler extends Disposable implements IChatSessionC
 								type: 'request',
 								prompt: sessionState.activeTurn.message.text,
 								participant: this._config.agentId,
-								modelId: lookup.toLanguageModelId(sessionState.activeTurn.message.model?.id ?? activeRawModelId),
+// WODE-START
+								// The active message records the actual selection, which can differ from the session default.
+								modelId: lookup.toLanguageModelId(sessionState.activeTurn.message.model?.id),
+// WODE-END
 								...(sessionState.activeTurn.message.model?.config ? { modelConfiguration: sessionState.activeTurn.message.model.config } : {}),
 								timestamp: parseTimestamp(sessionState.activeTurn.startedAt),
 								variableData: messageToVariableData(sessionState.activeTurn.message, this._config.connectionAuthority),
@@ -1647,6 +1674,9 @@ export class AgentHostSessionHandler extends Disposable implements IChatSessionC
 			}
 		}
 		let session: AgentHostChatSession;
+// WODE-START
+		const stopBackgroundTerminals = this._config.connection.wodeStopBackgroundTerminals?.bind(this._config.connection);
+// WODE-END
 		try {
 			session = this._instantiationService.createInstance(
 				AgentHostChatSession,
@@ -1715,6 +1745,15 @@ export class AgentHostSessionHandler extends Disposable implements IChatSessionC
 					});
 					return true;
 				},
+// WODE-START
+				stopBackgroundTerminals ? async () => {
+					const chatURI = this._chatURIsBySessionResource.get(sessionResource);
+					if (!chatURI) {
+						throw new Error('The conversation is no longer available.');
+					}
+					await stopBackgroundTerminals(URI.parse(chatURI));
+				} : undefined,
+// WODE-END
 			);
 		} catch (err) {
 			historySubagentObservations.dispose();
@@ -1983,6 +2022,17 @@ export class AgentHostSessionHandler extends Disposable implements IChatSessionC
 					: completedTurn ? 'success' : 'notDispatched';
 			const details = this._getTurnResponseDetails(request.sessionResource, resolvedSession, completedTurn);
 			const errorDetails = this._getTurnErrorDetails(completedTurn);
+// WODE-START
+			const resumeButton = errorDetails?.confirmationButtons?.find(button => isResumeTurnConfirmationData(button.data));
+			if (this._config.provider === SessionType.CopilotCLI && completedTurn && resumeButton && !cancellationToken.isCancellationRequested) {
+				this._instantiationService.invokeFunction(accessor => accessor.get(IWodeCopilotAutoRetryService).wodeScheduleRetry(request.sessionResource, completedTurn, {
+					agentId: request.agentId,
+					userSelectedModelId: request.userSelectedModelId,
+					userSelectedModelConfiguration: request.modelConfiguration,
+					acceptedConfirmationData: [resumeButton.data],
+				}));
+			}
+// WODE-END
 
 			return {
 				timings: { firstProgress, totalElapsed: stopWatch.elapsed() },
@@ -3106,7 +3156,11 @@ export class AgentHostSessionHandler extends Disposable implements IChatSessionC
 		// actions. The host applies the selection carried by the message before
 		// sending the turn to the agent backend.
 		const selectedModel = this._createModelSelection(request.userSelectedModelId, request.modelConfiguration);
-		const requestedAgentUri = request.modeInstructions?.uri?.toString();
+// WODE-START
+		// Instructions use a client file URI; agent selection requires the host URI.
+		const modeUri = request.modeInstructions?.uri;
+		const requestedAgentUri = modeUri ? fromAgentHostUri(modeUri).toString() : undefined;
+// WODE-END
 
 		// If the chat model has fewer previous requests than the protocol has
 		// turns, a checkpoint was restored or a message was edited. Dispatch

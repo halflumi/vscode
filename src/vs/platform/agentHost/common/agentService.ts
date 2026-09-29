@@ -774,6 +774,10 @@ export interface IAgentHostManagementService {
 	readDebugLogsChunk(resource: URI, position: number): Promise<IAgentHostDebugLogsChunk>;
 	startWebSocketServer(): Promise<IAgentHostSocketInfo>;
 	getInspectInfo(tryEnable: boolean): Promise<IAgentHostInspectInfo | undefined>;
+// WODE-START
+	/** Local conversation control outside the AHP specification. */
+	wodeStopBackgroundTerminals(chat: URI): Promise<void>;
+// WODE-END
 }
 
 // ---- Service interfaces -----------------------------------------------------
@@ -851,6 +855,9 @@ export interface IAgentService {
 
 	/** Dispose a session in the agent host, freeing SDK resources. */
 	disposeSession(session: URI): Promise<void>;
+// WODE-START
+	wodeStopBackgroundTerminals?(chat: URI): Promise<void>;
+// WODE-END
 
 	createTerminal(params: CreateTerminalParams): Promise<void>;
 
@@ -1180,6 +1187,9 @@ export interface IAgentConnection {
 	createChat(session: URI, chat: URI, options?: IAgentCreateChatRequestOptions): Promise<void>;
 	/** Dispose an additional chat created via {@link createChat}. */
 	disposeChat(chat: URI): Promise<void>;
+// WODE-START
+	wodeStopBackgroundTerminals?(chat: URI): Promise<void>;
+// WODE-END
 
 	// ---- Terminal lifecycle -------------------------------------------------
 	createTerminal(params: CreateTerminalParams): Promise<void>;

@@ -45,3 +45,13 @@
 - Preserve skills across model switches.
 - Hide preloaded skill steps in the UI.
 - Fix stale MCP startup state.
+
+## Wode: conversations and execution
+
+- Restore the selected model and BYOK configuration when reopening chats.
+- Preserve agent selection across first send, chat switches, and agent-generated messages.
+- Keep session-list renames synchronized with the default chat title.
+- Fix history cleanup after checkpoint restore.
+- Distinguish foreground, subagent, and attached-terminal activity, with a terminal stop action.
+- Retry resumable transient Copilot failures once after 30 minutes.
+- Add `wode.chat.run` and `wode.sessions.run` for integration testing.

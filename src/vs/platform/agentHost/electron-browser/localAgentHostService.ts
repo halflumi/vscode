@@ -486,6 +486,11 @@ export class LocalAgentHostServiceClient extends Disposable implements IAgentHos
 	disposeChat(chat: URI): Promise<void> {
 		return this._requireClient().disposeChat(chat);
 	}
+// WODE-START
+	wodeStopBackgroundTerminals(chat: URI): Promise<void> {
+		return this._getManagementService().wodeStopBackgroundTerminals(chat);
+	}
+// WODE-END
 
 	createTerminal(params: CreateTerminalParams): Promise<void> {
 		return this._requireClient().createTerminal(params);

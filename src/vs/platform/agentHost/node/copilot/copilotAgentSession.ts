@@ -103,7 +103,8 @@ import { reportCopilotTodoStoreOperation } from './copilotTodoStoreTelemetry.js'
 import { ModelCallTurnCorrelation } from './modelCallTurnCorrelation.js';
 import { agentModelCallMetaKey, readAgentModelCallDiagnostics } from '../../common/meta/agentModelCallMeta.js';
 // WODE-START
-import { wodeShouldSkipModelChange } from './copilotAgentSessionWode.js';
+import { wodeGetRootIdleWork, wodeShouldSkipModelChange, wodeStopBackgroundTerminals } from './copilotAgentSessionWode.js';
+import type { WodeSessionWork } from '../../common/agentSessionWorkWode.js';
 import { WodeCopilotMcpInventory } from './copilotMcpInventoryWode.js';
 import { wodeIsHiddenSkillInvocation } from './copilotToolDisplay.js';
 // WODE-END
@@ -949,6 +950,12 @@ export class CopilotAgentSession extends Disposable {
 	 * replacing or clearing it disposes the old turn.
 	 */
 	private readonly _currentTurn = this._register(new MutableDisposable<CopilotTurn>());
+// WODE-START
+	private _rootAssistantIdleTurn: CopilotTurn | undefined;
+	private _awaitingSessionIdleAfterEarlyCompletion = false;
+	private _wodePendingEarlyCompletionIdle = false;
+	private _publishedWorkState: WodeSessionWork | undefined;
+// WODE-END
 	private readonly _completedTokenUsage = new Map<string, IAgentTurnTokenUsage>();
 	private readonly _subagentObservedTokenUsage = new LRUCache<string, ObservedTokenUsage>(256);
 	private readonly _observedUsageEventIds = new Set<string>();
@@ -974,7 +981,49 @@ export class CopilotAgentSession extends Disposable {
 	 */
 	get hasActiveTurn(): boolean { return this._currentTurn.value !== undefined; }
 // WODE-START
+	// Foreground completion must not release or restart a session with attached work.
+	get wodeHasActiveWork(): boolean { return this.hasActiveTurn || this._awaitingSessionIdleAfterEarlyCompletion; }
 	get wodeAppliedCompactionThreshold() { return this._wrapper.wodeAppliedCompactionThreshold; }
+
+	async wodeStopBackgroundTerminals(): Promise<void> {
+		const { tasks } = await this._wrapper.session.rpc.tasks.list();
+		if (this.isDisposed) {
+			throw new CancellationError();
+		}
+		if (this.hasActiveTurn) {
+			throw new Error('Cannot stop background terminals while a turn is active.');
+		}
+		const wodeTurnOrdinal = this._nextTurnOrdinal;
+		await wodeStopBackgroundTerminals(this._wrapper.session, tasks);
+		if (this.isDisposed || this._nextTurnOrdinal !== wodeTurnOrdinal) {
+			return;
+		}
+		const { tasks: wodeRemaining } = await this._wrapper.session.rpc.tasks.list();
+		if (this.isDisposed || this.hasActiveTurn || this._nextTurnOrdinal !== wodeTurnOrdinal) {
+			return;
+		}
+		const wodeWork = this._activeSubagentAgentIds.size > 0 ? 'subagents' : wodeGetRootIdleWork(wodeRemaining);
+		const wodeCompletedEarly = this._awaitingSessionIdleAfterEarlyCompletion;
+		if (wodeWork === undefined) {
+			this._awaitingSessionIdleAfterEarlyCompletion = false;
+		}
+		this._wodePublishWorkState(wodeWork);
+		if (wodeWork === undefined && wodeCompletedEarly) {
+			try {
+				this._onTurnEnded();
+			} catch (err) {
+				this._logService.error(err, `[Copilot:${this.sessionId}] onTurnEnded callback failed after stopping background terminals`);
+			}
+		}
+	}
+
+	private _wodePublishWorkState(work: WodeSessionWork | undefined): void {
+		if (this._publishedWorkState === work) {
+			return;
+		}
+		this._publishedWorkState = work;
+		this._onDidSessionProgress.fire({ kind: 'wode_session_work', chat: this._chatChannelUri, work });
+	}
 // WODE-END
 	get usesStaticGitHubToken(): boolean { return this._launchPlan.githubCredentials.usesStaticToken; }
 	get chatUri(): URI { return this._chatChannelUri; }
@@ -1735,7 +1784,10 @@ export class CopilotAgentSession extends Disposable {
 					this._subagentTaskCompletionSchedulers.deleteAndDispose(task.id);
 				}
 			}
-			return true;
+// WODE-START
+			await this._wodeReconcileRootAssistantIdleWork(tasks.tasks);
+			return !this._store.isDisposed && revision === this._subagentTaskStatusRevision;
+// WODE-END
 		});
 	}
 
@@ -1744,6 +1796,48 @@ export class CopilotAgentSession extends Disposable {
 			this._logService.warn(`[Copilot:${this.sessionId}] Failed to reconcile subagent task status: ${getErrorMessage(err)}`);
 		});
 	}
+
+// WODE-START
+	private async _wodeReconcileRootAssistantIdleWork(tasks: Awaited<ReturnType<CopilotSession['rpc']['tasks']['list']>>['tasks']): Promise<void> {
+		const turn = this._rootAssistantIdleTurn;
+		const abortToken = this._abortToken;
+		const taskRevision = this._subagentTaskStatusRevision;
+		if (!turn?.isRunning || this._currentTurn.value !== turn || this._store.isDisposed || abortToken.isCancellationRequested) {
+			return;
+		}
+		const work = this._activeSubagentAgentIds.size > 0 ? 'subagents' : wodeGetRootIdleWork(tasks);
+		this._wodePublishWorkState(work === 'subagents' ? 'subagents' : 'busy');
+		if (work !== 'terminal') {
+			return;
+		}
+		if (turn.hasPendingToolCompletions) {
+			await turn.drainToolCompletions();
+			if (this._currentTurn.value !== turn || this._rootAssistantIdleTurn !== turn || this._store.isDisposed || abortToken.isCancellationRequested) {
+				return;
+			}
+			const refreshedTasks = await this._wrapper.session.rpc.tasks.list();
+			if (this._currentTurn.value !== turn || this._rootAssistantIdleTurn !== turn || this._store.isDisposed || abortToken.isCancellationRequested || wodeGetRootIdleWork(refreshedTasks.tasks) !== 'terminal') {
+				return;
+			}
+		}
+		// A finished child can queue a parent continuation before turn_start arrives.
+		const { processing } = await this._wrapper.session.rpc.metadata.isProcessing();
+		if (processing || this._activeSubagentAgentIds.size > 0 || taskRevision !== this._subagentTaskStatusRevision || this._currentTurn.value !== turn || this._rootAssistantIdleTurn !== turn || this._store.isDisposed || abortToken.isCancellationRequested) {
+			return;
+		}
+		this._logService.info(`[Copilot:${this.sessionId}] Completing foreground turn ${turn.id} at root assistant idle while attached background shell work remains`);
+		this._awaitingSessionIdleAfterEarlyCompletion = true;
+		this._wodePendingEarlyCompletionIdle = true;
+		this._wodePublishWorkState('terminal');
+		this._rootAssistantIdleTurn = undefined;
+		if (this._hasActivity) {
+			this._hasActivity = false;
+			this._emitAction({ type: ActionType.SessionActivityChanged, activity: undefined });
+		}
+		this._completeActiveRepoInfoTelemetry();
+		this._completeActiveTurn();
+	}
+// WODE-END
 
 	private _directUsageFor(parentToolCallId: string | undefined, create: boolean): DirectUsageAccumulator | undefined {
 		if (!parentToolCallId) {
@@ -1883,6 +1977,9 @@ export class CopilotAgentSession extends Disposable {
 		this._streamingToolCalls.clear();
 		this._streamingToolDisplaySchedulers.clearAndDisposeAll();
 		this._currentTurn.value = new CopilotTurn(turnId, this._nextTurnOrdinal++, senderClientId, clientContext);
+// WODE-START
+		this._wodePublishWorkState('busy');
+// WODE-END
 	}
 
 	async hasRunningDetachedShells(): Promise<boolean> {
@@ -2004,6 +2101,11 @@ export class CopilotAgentSession extends Disposable {
 	 */
 	private _clearActiveTurn(): void {
 		const turn = this._currentTurn.value;
+// WODE-START
+		if (this._rootAssistantIdleTurn === turn) {
+			this._rootAssistantIdleTurn = undefined;
+		}
+// WODE-END
 		if (turn) {
 			this._cacheTokenUsage(turn.id, turn.observedTokenUsage.snapshot());
 		}
@@ -2011,6 +2113,9 @@ export class CopilotAgentSession extends Disposable {
 			this._resumingTurnAwaitingProviderStart = undefined;
 		}
 		this._currentTurn.clear();
+// WODE-START
+		this._wodePublishWorkState(this._awaitingSessionIdleAfterEarlyCompletion ? 'terminal' : undefined);
+// WODE-END
 		this._agentMergeTurn = false;
 		this._streamingToolCalls.clear();
 		this._streamingToolDisplaySchedulers.clearAndDisposeAll();
@@ -2196,7 +2301,11 @@ export class CopilotAgentSession extends Disposable {
 
 // WODE-START
 	get wodeRequiresModelConfigurationRefresh(): boolean {
-		return this._wodeModelConfigurationDirty;
+		return this._wodeModelConfigurationDirty && !this.wodeHasActiveWork;
+	}
+
+	wodeInvalidateModelConfiguration(): void {
+		this._wodeModelConfigurationDirty = true;
 	}
 // WODE-END
 
@@ -2768,9 +2877,11 @@ export class CopilotAgentSession extends Disposable {
 		if (!this._wrapper) {
 			throw new Error('Cannot change the working directory before the session is initialized');
 		}
-		if (this.hasActiveTurn) {
+// WODE-START
+		if (this.wodeHasActiveWork) {
 			throw new Error('Cannot change the working directory while a turn is active');
 		}
+// WODE-END
 		if (this._workingDirectoryMutationInProgress) {
 			throw new Error('Cannot change the working directory while another working directory change is in progress');
 		}
@@ -2793,7 +2904,8 @@ export class CopilotAgentSession extends Disposable {
 				throw prepareError;
 			}
 
-			if (this.hasActiveTurn) {
+// WODE-START
+			if (this.wodeHasActiveWork) {
 				const activeTurnError = new Error('Cannot change the working directory while a turn is active');
 				try {
 					await transaction.rollback();
@@ -2802,6 +2914,7 @@ export class CopilotAgentSession extends Disposable {
 				}
 				throw activeTurnError;
 			}
+// WODE-END
 
 			let result: Awaited<ReturnType<CopilotSession['rpc']['metadata']['setWorkingDirectory']>>;
 			try {
@@ -3634,6 +3747,11 @@ export class CopilotAgentSession extends Disposable {
 		void this._editTracker.flushAttribution().catch(error => {
 			this._logService.warn(`[Copilot:${this.sessionId}] Failed to flush edit attribution: ${error}`);
 		});
+// WODE-START
+		this._awaitingSessionIdleAfterEarlyCompletion = false;
+		this._wodePendingEarlyCompletionIdle = false;
+		this._wodePublishWorkState(undefined);
+// WODE-END
 		this._beginAbort();
 		this._abortBarrier?.complete();
 		this._abortBarrier = undefined;
@@ -4396,15 +4514,16 @@ export class CopilotAgentSession extends Disposable {
 		return this._shellInitScriptSequencer.queue(() => this._clearShellInitScript());
 	}
 
+// WODE-START
 	private async _syncPermissionModeAfterConfigChange(): Promise<void> {
 		try {
-			if (this.hasActiveTurn) {
+			if (this.wodeHasActiveWork) {
 				await this.syncPermissionMode('config-change');
 			}
 			await this._applyEffectiveSandboxConfig(true);
 		} catch (error) {
-			this._logService.error(error, `[Copilot:${this.sessionId}] Failed to apply permission config change${this.hasActiveTurn ? '; aborting active turn' : ''}`);
-			if (!this.hasActiveTurn) {
+			this._logService.error(error, `[Copilot:${this.sessionId}] Failed to apply permission config change${this.wodeHasActiveWork ? '; aborting active turn' : ''}`);
+			if (!this.wodeHasActiveWork) {
 				return;
 			}
 			try {
@@ -4414,6 +4533,7 @@ export class CopilotAgentSession extends Disposable {
 			}
 		}
 	}
+// WODE-END
 
 	private async _takeAutoApproval(toolCallId: string): Promise<PermissionAssistedApproval | undefined> {
 		if (this._autoApprovals.has(toolCallId)) {
@@ -5726,8 +5846,43 @@ export class CopilotAgentSession extends Disposable {
 			turn?.trackToolCompletion(completion);
 		}));
 
+// WODE-START
+		this._register(wrapper.wodeOnAssistantIdle(e => {
+			if (e.agentId || e.data.aborted) {
+				return;
+			}
+			const turn = this._currentTurn.value;
+			if (!turn?.isRunning) {
+				return;
+			}
+			this._rootAssistantIdleTurn = turn;
+			void this._reconcileSubagentTaskStatuses().catch(err => {
+				this._logService.warn(`[Copilot:${sessionId}] Failed to evaluate root assistant idle: ${getErrorMessage(err)}`);
+			});
+		}));
+// WODE-END
+
 		this._register(wrapper.onIdle(async e => {
 			this._logService.info(`[Copilot:${sessionId}] Session idle`);
+// WODE-START
+			const completedEarly = this._awaitingSessionIdleAfterEarlyCompletion;
+			this._awaitingSessionIdleAfterEarlyCompletion = false;
+			this._wodePublishWorkState(this.hasActiveTurn ? 'busy' : undefined);
+			if (completedEarly) {
+				try {
+					this._onTurnEnded();
+				} catch (err) {
+					this._logService.error(err, `[Copilot:${this.sessionId}] onTurnEnded callback failed after session idle`);
+				}
+			}
+			// A delayed session idle must not clear or complete a newer foreground turn.
+			const foregroundTurn = this._currentTurn.value;
+			if (!e.data.aborted && this._wodePendingEarlyCompletionIdle && foregroundTurn && this._rootAssistantIdleTurn !== foregroundTurn) {
+				this._logService.trace(`[Copilot:${sessionId}] Ignoring stale session idle before root assistant idle for turn ${foregroundTurn.id}`);
+				return;
+			}
+			this._wodePendingEarlyCompletionIdle = false;
+// WODE-END
 			const abortingTurn = this._abortingTurn;
 			this._abortingTurn = undefined;
 			if (e.data.aborted) {
@@ -5779,6 +5934,9 @@ export class CopilotAgentSession extends Disposable {
 				this._logService.trace(`[Copilot:${sessionId}] Ignoring idle from the failed execution while resumed turn ${turn.id} awaits provider start`);
 				return;
 			}
+// WODE-START
+			this._rootAssistantIdleTurn = undefined;
+// WODE-END
 			// Only a `running` turn is completed by a normal idle. A `pending`
 			// turn here means the SDK went idle before emitting any event for it
 			// (a degenerate no-op send); complete it defensively so the session
@@ -6992,6 +7150,12 @@ export class CopilotAgentSession extends Disposable {
 			turn?.markProviderTurnStarted();
 			turn?.markRunning();
 			if (!e.agentId) {
+// WODE-START
+				this._rootAssistantIdleTurn = undefined;
+				if (turn) {
+					this._wodePublishWorkState('busy');
+				}
+// WODE-END
 				this._dropLateRootTurnEvents = false;
 				if (this._resumingTurnAwaitingProviderStart === turn) {
 					this._resumingTurnAwaitingProviderStart = undefined;
