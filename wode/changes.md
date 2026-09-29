@@ -16,3 +16,10 @@
 - Disable chat-session hover previews.
 - Replace the context-usage spinner with text.
 - Perf: Batch subagent finalization when rendering completed chat responses.
+
+## Wode: model access
+
+- Stream thinking live and preserve reasoning IDs for replay.
+- Fix language-model request-ID collisions.
+- Fix image read.
+- Advertise BYOK vision and reasoning-effort support.

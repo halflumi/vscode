@@ -10,6 +10,9 @@ export namespace CustomDataPartMimeTypes {
 	export const ContextManagement = 'context_management';
 	export const PhaseData = 'phase_data';
 	export const Usage = 'usage';
+// WODE-START
+	export const ResponseId = 'response_id';
+// WODE-END
 }
 
 export const CacheType = 'ephemeral';

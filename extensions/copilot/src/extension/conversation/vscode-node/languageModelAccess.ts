@@ -948,6 +948,11 @@ export class CopilotLanguageModelWrapper extends Disposable {
 					new vscode.LanguageModelDataPart(encodeStatefulMarker(endpoint.model, delta.statefulMarker), CustomDataPartMimeTypes.StatefulMarker)
 				);
 			}
+// WODE-START
+			if (delta.responseId) {
+				progress.report(new vscode.LanguageModelDataPart(new TextEncoder().encode(delta.responseId), CustomDataPartMimeTypes.ResponseId));
+			}
+// WODE-END
 
 			return undefined;
 		};

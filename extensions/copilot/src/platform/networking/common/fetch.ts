@@ -180,6 +180,10 @@ export interface IResponseDelta {
 	statefulMarker?: string;
 	/** Context management information from Anthropic Messages API */
 	contextManagement?: ContextManagementResponse | OpenAIContextManagementResponse;
+// WODE-START
+	/** Wire identity only; unlike a stateful marker, this can precede completion. */
+	responseId?: string;
+// WODE-END
 }
 
 export function isOpenAIContextManagementResponse(value: ContextManagementResponse | OpenAIContextManagementResponse): value is OpenAIContextManagementResponse {

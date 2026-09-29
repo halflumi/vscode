@@ -168,7 +168,10 @@ export function createResponsesRequestBody(accessor: ServicesAccessor, options: 
 	const effort = endpoint.supportsReasoningEffort?.length
 		? (effortFromSetting || options.modelCapabilities?.reasoningEffort || 'medium')
 		: undefined;
-	const summary: string | undefined = undefined;
+// WODE-START
+	// Responses reasoning summaries are the thinking text surfaced through vscode.lm.
+	const summary = (effort || options.modelCapabilities?.enableThinking) && options.modelCapabilities?.enableThinking !== false ? 'detailed' : undefined;
+// WODE-END
 	if (effort || summary) {
 		body.reasoning = {
 			...(effort ? { effort } : {}),
@@ -659,7 +662,9 @@ function extractThinkingData(content: Raw.ChatCompletionContentPart[]): OpenAI.R
 			const envelope = rawPartAsThinkingEnvelope(part);
 			// Preserve legacy replay behavior for history and extensions that do not supply an API type.
 			const isResponsesReasoning = envelope?.originApi === undefined
-				? typeof envelope?.thinking.id === 'string' && envelope.thinking.id.startsWith('rs')
+// WODE-START
+				? typeof envelope?.thinking.id === 'string' && envelope.thinking.id.length > 0 && !envelope.thinking.id.startsWith('thinking_')
+// WODE-END
 				: envelope.originApi === 'responses';
 			if (isResponsesReasoning && envelope?.thinking.encrypted) {
 				return {
@@ -1475,6 +1480,10 @@ export class OpenAIResponsesProcessor {
 					error: mapResponsesApiError(failed.error, toResponsesErrorContext('response.failed', failed)),
 				});
 			}
+// WODE-START
+			case 'response.created':
+				return onProgress({ text: '', responseId: chunk.response.id });
+// WODE-END
 		}
 	}
 

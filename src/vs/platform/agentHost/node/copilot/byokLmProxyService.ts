@@ -23,6 +23,9 @@ import {
 	responsesRequestToBridge,
 	ResponsesTranslationError,
 } from './byokResponsesTranslation.js';
+// WODE-START
+import { wodeForwardByokRequest } from './wodeByokResponsesStream.js';
+// WODE-END
 
 // #region Public types
 
@@ -223,7 +226,12 @@ export class ByokLmProxyService extends LoopbackProxyServer<ByokLmProxyState> im
 		res.on('close', onClose);
 
 		try {
-			const result = await connection.chat(bridgeRequest);
+// WODE-START
+			const result = await wodeForwardByokRequest(connection, bridgeRequest, entry, body.stream === true);
+			if (!result) {
+				return;
+			}
+// WODE-END
 			if (entry.ac.signal.aborted || res.writableEnded) {
 				return;
 			}

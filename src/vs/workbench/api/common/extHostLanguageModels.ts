@@ -515,7 +515,10 @@ export class ExtHostLanguageModels implements ExtHostLanguageModelsShape {
 			}
 		}
 
-		const requestId = (Math.random() * 1e6) | 0;
+// WODE-START
+		// Keep this in the positive namespace; workbench-originated requests use negative IDs.
+		const requestId = ExtHostLanguageModels._idPool++;
+// WODE-END
 		const res = new LanguageModelResponse();
 		this._pendingRequest.set(requestId, { languageModelId, res });
 

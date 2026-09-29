@@ -50,6 +50,10 @@ class RequestCancellationTokenSource extends Disposable {
 
 @extHostNamedCustomer(MainContext.MainThreadLanguageModels)
 export class MainThreadLanguageModels implements MainThreadLanguageModelsShape {
+// WODE-START
+	// Workbench-originated requests use negatives; extension-host requests use positive IDs.
+	private static _requestIdPool = 0;
+// WODE-END
 
 	private readonly _proxy: ExtHostLanguageModelsShape;
 	private readonly _store = new DisposableStore();
@@ -116,7 +120,9 @@ export class MainThreadLanguageModels implements MainThreadLanguageModelsShape {
 					});
 				},
 				sendChatRequest: async (modelId, messages, from, options, token) => {
-					const requestId = (Math.random() * 1e6) | 0;
+// WODE-START
+					const requestId = --MainThreadLanguageModels._requestIdPool;
+// WODE-END
 					const defer = new DeferredPromise<unknown>();
 					// `result` mirrors the stream's terminal status and is rejected together with the
 					// stream on error (see `$reportResponseDone`). Consumers that read the stream let the

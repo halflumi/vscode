@@ -59,7 +59,9 @@ export interface IByokLmFunctionCallItem {
 export interface IByokLmFunctionCallOutputItem {
 	readonly type: 'function_call_output';
 	readonly callId: string;
-	readonly output: string;
+// WODE-START
+	readonly output: string | IByokLmContentPart[];
+// WODE-END
 }
 
 export interface IByokLmCustomToolCallItem {
@@ -72,7 +74,9 @@ export interface IByokLmCustomToolCallItem {
 export interface IByokLmCustomToolCallOutputItem {
 	readonly type: 'custom_tool_call_output';
 	readonly callId: string;
-	readonly output: string;
+// WODE-START
+	readonly output: string | IByokLmContentPart[];
+// WODE-END
 }
 
 export type IByokLmInputItem =
@@ -119,6 +123,15 @@ export type IByokLmOutputItem =
 	IByokLmReasoningItem |
 	IByokLmFunctionCallItem |
 	IByokLmCustomToolCallItem;
+
+// WODE-START
+/** Incremental bridge events; an item is announced before its text or reasoning deltas. */
+export type WodeByokLmChatProgress =
+	{ readonly type: 'item'; readonly outputIndex: number; readonly item: IByokLmOutputItem } |
+	{ readonly type: 'text'; readonly outputIndex: number; readonly delta: string } |
+	{ readonly type: 'reasoning'; readonly outputIndex: number; readonly summaryIndex: number; readonly delta: string } |
+	{ readonly type: 'response'; readonly responseId: string };
+// WODE-END
 
 export interface IByokLmChatResult {
 	readonly output: IByokLmOutputItem[];
@@ -212,7 +225,9 @@ export interface IAgentHostByokLmHandler {
 	 * matches `request.vendor` + `request.modelId`. Rejects (or resolves with
 	 * {@link IByokLmChatResult.error}) when no such model is available.
 	 */
-	chat(request: IByokLmChatRequest, token: CancellationToken): Promise<IByokLmChatResult>;
+// WODE-START
+	chat(request: IByokLmChatRequest, token: CancellationToken, onProgress?: (progress: WodeByokLmChatProgress) => void): Promise<IByokLmChatResult>;
+// WODE-END
 
 	/**
 	 * Enumerate the renderer's BYOK models (vendor `isBYOK`, excluding
@@ -228,7 +243,9 @@ export interface IAgentHostByokLmHandler {
  * pushes its models over {@link onDidChangeModels}; `chat` stays a round-trip.
  */
 export interface IByokLmBridgeConnection {
-	chat(request: IByokLmChatRequest): Promise<IByokLmChatResult>;
+// WODE-START
+	chat(request: IByokLmChatRequest, token?: CancellationToken, onProgress?: (progress: WodeByokLmChatProgress) => void): Promise<IByokLmChatResult>;
+// WODE-END
 	/** Emits the renderer's current BYOK model snapshot on subscribe and on every change. */
 	readonly onDidChangeModels: Event<IByokLmModelInfo[]>;
 }

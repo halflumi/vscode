@@ -12,10 +12,11 @@ import { ILogService } from '../../log/common/log.js';
 import {
 	IAgentHostByokLmHandler,
 	IByokLmBridgeConnection,
-	IByokLmChatRequest,
-	IByokLmChatResult,
 	IByokLmModelInfo,
 } from './agentHostByokLm.js';
+// WODE-START
+import { wodeCreateByokLmChat, IWodeByokLmChatCall, IWodeTaggedByokLmChatProgress } from './agentHostClientByokLmChannelWode.js';
+// WODE-END
 
 /**
  * IPC channel name used for in-process agent-host → renderer reverse BYOK
@@ -36,7 +37,9 @@ export const AGENT_HOST_CLIENT_BYOK_LM_CHANNEL = 'agentHostClientByokLm';
  */
 export function createAgentHostClientByokLmConnection(channel: IChannel): IByokLmBridgeConnection {
 	return {
-		chat: (request) => channel.call('chat', request) as Promise<IByokLmChatResult>,
+// WODE-START
+		chat: wodeCreateByokLmChat(channel),
+// WODE-END
 		onDidChangeModels: channel.listen<IByokLmModelInfo[]>('models'),
 	};
 }
@@ -50,6 +53,10 @@ export function createAgentHostClientByokLmConnection(channel: IChannel): IByokL
 
 export class AgentHostClientByokLmChannel implements IServerChannel {
 
+// WODE-START
+	private readonly _onProgress = new Emitter<IWodeTaggedByokLmChatProgress>();
+// WODE-END
+
 	constructor(
 		@IAgentHostByokLmHandler private readonly _handler: IAgentHostByokLmHandler,
 		@ILogService private readonly _logService: ILogService,
@@ -59,6 +66,11 @@ export class AgentHostClientByokLmChannel implements IServerChannel {
 		if (event === 'models') {
 			return this._modelsSnapshotEvent() as Event<T>;
 		}
+// WODE-START
+		if (event === 'chatProgress') {
+			return this._onProgress.event as Event<T>;
+		}
+// WODE-END
 		throw new Error(`No event '${event}' on AgentHostClientByokLmChannel`);
 	}
 
@@ -102,10 +114,16 @@ export class AgentHostClientByokLmChannel implements IServerChannel {
 		return emitter.event;
 	}
 
-	async call<T>(_ctx: unknown, command: string, arg?: unknown): Promise<T> {
+// WODE-START
+	async call<T>(_ctx: unknown, command: string, arg?: unknown, cancellationToken = CancellationToken.None): Promise<T> {
+// WODE-END
 		switch (command) {
 			case 'chat': {
-				const result = await this._handler.chat(arg as IByokLmChatRequest, CancellationToken.None);
+// WODE-START
+				const { requestId, request } = arg as IWodeByokLmChatCall;
+				const onProgress = requestId ? (progress: IWodeTaggedByokLmChatProgress['progress']) => this._onProgress.fire({ requestId, progress }) : undefined;
+				const result = await this._handler.chat(request, cancellationToken, onProgress);
+// WODE-END
 				return result as T;
 			}
 		}
@@ -119,6 +137,11 @@ export class NullAgentHostClientByokLmChannel implements IServerChannel {
 		if (event === 'models') {
 			return Event.None;
 		}
+// WODE-START
+		if (event === 'chatProgress') {
+			return Event.None;
+		}
+// WODE-END
 		throw new Error(`No event '${event}' on NullAgentHostClientByokLmChannel`);
 	}
 

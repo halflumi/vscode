@@ -49,7 +49,9 @@ interface IResponsesInputItem {
 	readonly name?: string;
 	readonly arguments?: string;
 	readonly input?: string;
-	readonly output?: string;
+// WODE-START
+	readonly output?: string | IResponsesContentPart[];
+// WODE-END
 }
 
 interface IResponsesTool {
@@ -88,7 +90,8 @@ function toBridgeRole(role: string | undefined): 'system' | 'developer' | 'user'
 	}
 }
 
-function toContentParts(content: string | IResponsesContentPart[] | undefined, itemIndex: number): IByokLmContentPart[] {
+// WODE-START
+function toContentParts(content: string | IResponsesContentPart[] | undefined, path: string): IByokLmContentPart[] {
 	if (typeof content === 'string') {
 		return content ? [{ type: 'text', text: content }] : [];
 	}
@@ -103,12 +106,12 @@ function toContentParts(content: string | IResponsesContentPart[] | undefined, i
 			const match = /^data:(?<mimeType>image\/[^;,]+)(?:;[^,]*)?;base64,(?<data>.*)$/.exec(part.image_url);
 			if (match?.groups) {
 				if (!isSupportedImageMimeType(match.groups.mimeType)) {
-					throw new ResponsesTranslationError(`Unsupported input[${itemIndex}].content[${contentIndex}].image_url MIME type '${match.groups.mimeType}'`);
+					throw new ResponsesTranslationError(`Unsupported ${path}[${contentIndex}].image_url MIME type '${match.groups.mimeType}'`);
 				}
 				try {
 					decodeBase64(match.groups.data);
 				} catch {
-					throw new ResponsesTranslationError(`Invalid input[${itemIndex}].content[${contentIndex}].image_url`);
+					throw new ResponsesTranslationError(`Invalid ${path}[${contentIndex}].image_url`);
 				}
 				return {
 					type: 'image' as const,
@@ -116,11 +119,12 @@ function toContentParts(content: string | IResponsesContentPart[] | undefined, i
 					data: match.groups.data,
 				};
 			}
-			throw new ResponsesTranslationError(`Unsupported input[${itemIndex}].content[${contentIndex}].image_url`);
+			throw new ResponsesTranslationError(`Unsupported ${path}[${contentIndex}].image_url`);
 		}
-		throw new ResponsesTranslationError(`Unsupported input[${itemIndex}].content[${contentIndex}] type '${part.type ?? ''}'`);
+		throw new ResponsesTranslationError(`Unsupported ${path}[${contentIndex}] type '${part.type ?? ''}'`);
 	});
 }
+// WODE-END
 
 function requiredString(value: string | undefined, path: string): string {
 	if (!value) {
@@ -135,7 +139,9 @@ function toBridgeInputItem(item: IResponsesInputItem, index: number): IByokLmInp
 			return {
 				type: 'message',
 				role: toBridgeRole(item.role),
-				content: toContentParts(item.content, index),
+// WODE-START
+				content: toContentParts(item.content, `input[${index}].content`),
+// WODE-END
 			};
 		case 'reasoning':
 			return {
@@ -160,7 +166,9 @@ function toBridgeInputItem(item: IResponsesInputItem, index: number): IByokLmInp
 			return {
 				type: 'function_call_output',
 				callId: requiredString(item.call_id, `input[${index}].call_id`),
-				output: item.output ?? '',
+// WODE-START
+				output: Array.isArray(item.output) ? toContentParts(item.output, `input[${index}].output`) : item.output ?? '',
+// WODE-END
 			};
 		case 'custom_tool_call':
 			return {
@@ -173,7 +181,9 @@ function toBridgeInputItem(item: IResponsesInputItem, index: number): IByokLmInp
 			return {
 				type: 'custom_tool_call_output',
 				callId: requiredString(item.call_id, `input[${index}].call_id`),
-				output: item.output ?? '',
+// WODE-START
+				output: Array.isArray(item.output) ? toContentParts(item.output, `input[${index}].output`) : item.output ?? '',
+// WODE-END
 			};
 		default:
 			throw new ResponsesTranslationError(`Unsupported input[${index}] type '${item.type ?? ''}'`);
@@ -281,7 +291,9 @@ function toResponsesOutputItem(item: IByokLmOutputItem): ResponsesOutputItem {
 			};
 		case 'reasoning':
 			return {
-				id: item.id?.startsWith('rs') ? item.id : nextId('rs'),
+// WODE-START
+				id: item.id || nextId('rs'),
+// WODE-END
 				type: 'reasoning',
 				status: 'completed',
 				summary: item.summary.map(text => ({ type: 'summary_text', text })),
@@ -336,6 +348,10 @@ function responseEnvelope(responseId: string, model: string, status: 'in_progres
 		usage,
 	};
 }
+
+// WODE-START
+export { nextId, responseEnvelope, sseEvent, toInProgressOutputItem, toResponsesOutputItem };
+// WODE-END
 
 function prepareResponse(result: IByokLmChatResult, model: string) {
 	const responseId = result.responseId ?? nextId('resp');

@@ -32,6 +32,10 @@ import {
 	ILanguageModelsService,
 } from '../../../common/languageModels.js';
 import { SessionType } from '../../../common/chatSessionsService.js';
+// WODE-START
+import { wodeToToolResultParts, wodeReportOutputProgress } from './agentHostByokLmHandlerWode.js';
+import { WodeByokLmChatProgress } from '../../../../../../platform/agentHost/common/agentHostByokLm.js';
+// WODE-END
 
 const STATEFUL_MARKER_MIME_TYPE = 'stateful_marker';
 const USAGE_MIME_TYPE = 'usage';
@@ -76,7 +80,9 @@ export class AgentHostByokLmHandler extends Disposable implements IAgentHostByok
 		}));
 	}
 
-	async chat(request: IByokLmChatRequest, token: CancellationToken): Promise<IByokLmChatResult> {
+// WODE-START
+	async chat(request: IByokLmChatRequest, token: CancellationToken, onProgress?: (progress: WodeByokLmChatProgress) => void): Promise<IByokLmChatResult> {
+// WODE-END
 		if (!this._chatEntitlementService.clientByokEnabled) {
 			return { output: [], error: 'BYOK models are disabled by policy.' };
 		}
@@ -115,6 +121,10 @@ export class AgentHostByokLmHandler extends Disposable implements IAgentHostByok
 				for await (const part of response.stream) {
 					const parts = Array.isArray(part) ? part : [part];
 					for (const p of parts) {
+// WODE-START
+						const previousLength = output.length;
+						const previous = output.at(-1);
+// WODE-END
 						if (p.type === 'text') {
 							this._appendTextOutput(output, p.value);
 						} else if (p.type === 'thinking') {
@@ -145,6 +155,12 @@ export class AgentHostByokLmHandler extends Disposable implements IAgentHostByok
 						} else if (p.type === 'data' && p.mimeType === USAGE_MIME_TYPE) {
 							usage = this._decodeUsage(p.data);
 						}
+// WODE-START
+						if (p.type === 'data' && p.mimeType === 'response_id') {
+							onProgress?.({ type: 'response', responseId: p.data.toString() });
+						}
+						wodeReportOutputProgress(output, previousLength, previous, onProgress);
+// WODE-END
 					}
 				}
 			})();
@@ -293,7 +309,9 @@ export class AgentHostByokLmHandler extends Disposable implements IAgentHostByok
 					content: [{
 						type: 'tool_result',
 						toolCallId: item.callId,
-						value: [{ type: 'text', value: item.output }],
+// WODE-START
+						value: wodeToToolResultParts(item.output),
+// WODE-END
 					}],
 				};
 		}
