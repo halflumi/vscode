@@ -36,7 +36,9 @@ export class AgentServiceCallbackAdapter implements IAgentServiceCallbackBinder 
 		createSession: config => this.value.sessionServerToolAccessor.createSession(config),
 		getModels: () => this.value.sessionServerToolAccessor.getModels(),
 		getCreationDefaults: source => this.value.sessionServerToolAccessor.getCreationDefaults(source),
-		startPrompt: (session, chat, prompt, delegation) => this.value.sessionServerToolAccessor.startPrompt(session, chat, prompt, delegation),
+// WODE-START
+		startPrompt: (session, chat, prompt, delegation, mode) => this.value.sessionServerToolAccessor.startPrompt(session, chat, prompt, delegation, mode),
+// WODE-END
 		createChat: (session, chat, options) => this.value.sessionServerToolAccessor.createChat(session, chat, options),
 		renameChat: (session, chat, title) => this.value.sessionServerToolAccessor.renameChat(session, chat, title),
 		reportToolError: (toolName, error) => this.value.sessionServerToolAccessor.reportToolError(toolName, error),

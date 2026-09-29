@@ -45,7 +45,12 @@ export function registerBuiltInChatContributions(
 	registrations.add(contributions.registerContribution(MarkUnreadContribution));
 	registrations.add(contributions.registerContribution(ChatDraftContribution));
 	registrations.add(contributions.registerContribution(MarkdownPlanRichLinksContribution));
+// WODE-START
+	// Artifact guidance checks the root setting, independently of the per-session tool gate.
+	if (false as boolean) {
 	registrations.add(contributions.registerContribution(ArtifactToolsContribution));
+	}
+// WODE-END
 	registrations.add(contributions.registerContribution(ChatSurfaceContribution));
 	registrations.add(contributions.registerContribution(SideChatContribution));
 	registrations.add(contributions.registerContribution(SessionFlagsContribution));

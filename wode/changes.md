@@ -55,3 +55,12 @@
 - Distinguish foreground, subagent, and attached-terminal activity, with a terminal stop action.
 - Retry resumable transient Copilot failures once after 30 minutes.
 - Add `wode.chat.run` and `wode.sessions.run` for integration testing.
+
+## Wode: session tools
+
+- Add `wodi/send_message.md`, `wodi/send_message.message.md`, and `wodi/send_message.session.md`.
+- Disable feedback, agent-merge, and artifact tools and artifact guidance.
+- Refresh `create_session` model choices and list valid IDs in errors.
+- Preserve explicit folders and uncommitted files with `create_session` and `worktree: false`.
+- Restore cold target chats and steer active turns with `send_message`.
+- Embed sender in the message of `send_message`.

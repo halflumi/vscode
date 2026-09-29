@@ -108,6 +108,9 @@ import { AgentHostCatalogSourceResolver, CHAT_BACKING_METADATA_KEY, fromCatalogC
 import { AgentHostPeerChatStore, CHAT_PROVIDER_DATA_METADATA_KEY, IPersistedPeerChat } from './agentHostPeerChatStore.js';
 import { IAgentHostChatContributions } from '../common/agentHostChatContributionsService.js';
 import { IAgentHostTurnService } from './agentHostTurnService.js';
+// WODE-START
+import { PendingMessageKind } from '../common/state/sessionState.js';
+// WODE-END
 
 /**
  * Grace period before an empty, unsubscribed session is garbage-collected
@@ -1291,7 +1294,9 @@ export class AgentService extends Disposable implements IAgentService {
 				return models;
 			},
 			getCreationDefaults: source => this._getServerToolCreationDefaults(source),
-			startPrompt: (session, chat, prompt, delegation) => this._startSessionPrompt(session, chat, prompt, delegation),
+// WODE-START
+			startPrompt: (session, chat, prompt, delegation, mode) => this._startSessionPrompt(session, chat, prompt, delegation, mode),
+// WODE-END
 			createChat: (session, chat, options) => this.createChat(session, chat, (options?.title !== undefined || options?.model !== undefined)
 				? { ...(options.title !== undefined ? { title: options.title } : {}), ...(options.model !== undefined ? { model: options.model } : {}) }
 				: undefined),
@@ -1382,13 +1387,44 @@ export class AgentService extends Disposable implements IAgentService {
 	 * `ChatTurnStarted` and routing it through the same side-effects path a
 	 * client-initiated turn takes (which sends the message to the provider).
 	 */
-	private async _startSessionPrompt(session: URI, chat: URI, prompt: string, delegation?: IAgentMessageDelegationMeta): Promise<void> {
+// WODE-START
+	private async _startSessionPrompt(session: URI, chat: URI, prompt: string, delegation?: IAgentMessageDelegationMeta, mode?: 'steering'): Promise<void> {
+		await this.restoreSession(session);
+		if (!await this._stateManager.resolveChatState(chat.toString())) {
+			throw new Error(`Cannot send a message to an unknown chat: ${chat.toString()}`);
+		}
+// WODE-END
 		// The calling agent authored this prompt, not the user.
 		const message: Message = {
 			text: prompt,
 			origin: { kind: MessageKind.Agent },
 			...(delegation ? { _meta: toAgentMessageDelegationMeta(delegation) } : {}),
 		};
+// WODE-START
+		if (mode === 'steering') {
+			const channel = chat.toString();
+			const state = this._stateManager.getChatState(channel);
+			const archived = isSessionStatusArchived(this._stateManager.getSessionSummary(session.toString())?.status);
+			// Steering bypasses the normal turn-admission gate.
+			if (isChatReadOnly(state?.interactivity, archived)) {
+				throw new Error(`Cannot send a message to a read-only or archived chat: ${channel}`);
+			}
+			const provider = this._providerService.getProviderForSession(session);
+			if (!provider?.setPendingMessages) {
+				throw new Error(`The provider does not support steering: ${channel}`);
+			}
+			const action: ChatPendingMessageSetAction = {
+				type: ActionType.ChatPendingMessageSet,
+				kind: PendingMessageKind.Steering,
+				id: generateUuid(),
+				message,
+			};
+			this._stateManager.dispatchServerAction(channel, action);
+			// Server dispatch does not run the client-only pending-message contribution.
+			provider.setPendingMessages(chat, this._stateManager.getChatState(channel)?.steeringMessage, []);
+			return;
+		}
+// WODE-END
 		await this._startSessionMessage(chat, message);
 	}
 

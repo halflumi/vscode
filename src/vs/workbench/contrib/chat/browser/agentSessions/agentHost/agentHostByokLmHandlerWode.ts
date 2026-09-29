@@ -121,7 +121,7 @@ async function customizeTools(
 	fileService: IFileService,
 	pathService: IPathService,
 ): Promise<IByokLmTool[] | undefined> {
-	if (!tools?.some(tool => tool.type === 'function' && ['powershell'].includes(tool.name))) {
+	if (!tools?.some(tool => tool.type === 'function' && ['powershell', 'send_message'].includes(tool.name))) {
 		return tools;
 	}
 	return Promise.all(tools.map(tool => {
@@ -131,6 +131,8 @@ async function customizeTools(
 		switch (tool.name) {
 			case 'powershell':
 				return customizePowershellTool(tool, fileService, pathService);
+			case 'send_message':
+				return customizeSendMessageTool(tool, fileService, pathService);
 			default:
 				return tool;
 		}
@@ -149,6 +151,29 @@ async function customizePowershellTool(tool: IByokLmFunctionTool, fileService: I
 	}
 	const description = await readToolOverride('powershell', fileService, pathService);
 	return description === undefined ? tool : { ...tool, description };
+}
+
+async function customizeSendMessageTool(tool: IByokLmFunctionTool, fileService: IFileService, pathService: IPathService): Promise<IByokLmFunctionTool> {
+	const description = await readToolOverride('send_message', fileService, pathService);
+	if (description !== undefined) {
+		tool = { ...tool, description };
+	}
+	const schema = tool.parametersSchema as IJSONSchema | undefined;
+	if (!schema?.properties) {
+		return tool;
+	}
+	const updated = { ...schema, properties: { ...schema.properties } };
+	for (const name of ['session', 'message']) {
+		const property = updated.properties[name];
+		if (!property) {
+			continue;
+		}
+		const description = await readToolOverride(`send_message.${name}`, fileService, pathService);
+		if (description !== undefined) {
+			updated.properties[name] = { ...property, description };
+		}
+	}
+	return { ...tool, parametersSchema: updated };
 }
 
 async function readToolOverride(name: string, fileService: IFileService, pathService: IPathService): Promise<string | undefined> {

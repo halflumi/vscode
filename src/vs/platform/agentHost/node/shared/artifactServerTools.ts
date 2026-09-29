@@ -13,6 +13,9 @@ import { SESSION_ARTIFACT_TYPES, type ISessionArtifact } from '../../common/sess
 import { parseRequiredSessionUriFromChatUri, type ToolDefinition } from '../../common/state/sessionState.js';
 import type { IServerToolDisplay, IServerToolGroup } from './agentServerToolHost.js';
 import { SessionArtifacts } from './sessionArtifacts.js';
+// WODE-START
+import { wodeArtifactToolsEnabled } from './wodeServerToolPolicy.js';
+// WODE-END
 
 const artifactClassification = 'An issue or pull request you create or attempt to fix, change, or unblock is an artifact; inspection or review alone makes it a reference.';
 
@@ -154,7 +157,14 @@ export function createArtifactServerToolGroup(accessor?: IArtifactServerToolAcce
 		},
 		legacyToolNames: LEGACY_ARTIFACT_SERVER_TOOL_NAMES,
 		isEnabled,
-		isEnabledForSession: isEnabled,
+		isEnabledForSession: () => {
+// WODE-START
+			if (!wodeArtifactToolsEnabled) {
+				return false;
+			}
+// WODE-END
+			return isEnabled();
+		},
 		getDisplay(toolName, args, result): IServerToolDisplay | undefined {
 			switch (toolName) {
 				case ArtifactServerToolName.AddArtifactOrReference: {

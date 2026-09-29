@@ -251,6 +251,10 @@ export const tsFormattingFilter = Object.freeze<string[]>([
 
 	// extensions/copilot has its own code style
 	'!extensions/copilot/**',
+// WODE-START
+	// Preserve upstream indentation inside the downstream disabling guard.
+	'!src/vs/platform/agentHost/node/chatContributions/builtInChatContributions.ts',
+// WODE-END
 ]);
 
 export const eslintFilter = Object.freeze<string[]>([

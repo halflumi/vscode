@@ -13,6 +13,9 @@ import { ActionType } from '../../common/state/protocol/common/actions.js';
 import { parseChatUri, type Annotation, type AnnotationOrigin, type AnnotationsState, type StringOrMarkdown, type TextRange, type ToolDefinition } from '../../common/state/sessionState.js';
 import type { AgentHostStateManager } from '../agentHostStateManager.js';
 import type { IServerToolDisplay, IServerToolDisplayResult, IServerToolGroup } from './agentServerToolHost.js';
+// WODE-START
+import { wodeFeedbackToolsEnabled } from './wodeServerToolPolicy.js';
+// WODE-END
 
 /**
  * Server-side implementation of the agent feedback ("comments") tools.
@@ -652,6 +655,11 @@ export const feedbackServerToolGroup: IServerToolGroup = {
 		return true;
 	},
 	isEnabledForSession(): boolean {
+// WODE-START
+		if (!wodeFeedbackToolsEnabled) {
+			return false;
+		}
+// WODE-END
 		return true;
 	},
 	canRequireConfirmation(toolName): boolean {

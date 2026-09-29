@@ -68,7 +68,8 @@ const listSessionsInputSchema: ToolDefinition['inputSchema'] = {
 	},
 };
 
-const createSessionInputSchema: ToolDefinition['inputSchema'] = {
+// WODE-START
+const createSessionInputSchema: NonNullable<ToolDefinition['inputSchema']> = {
 	type: 'object',
 	properties: {
 		relationship: {
@@ -80,10 +81,11 @@ const createSessionInputSchema: ToolDefinition['inputSchema'] = {
 		workspace: { type: 'string', description: 'For `independent` work: unique project name, project/workspace URI, absolute folder path, or working directory from an existing session. Required for `independent` and invalid for `currentSession`.' },
 		worktree: { type: 'boolean', description: 'Override isolation for the new independent session. Set true only when the user explicitly asks to create a worktree, or false only when the user explicitly asks to work without one. Omit to preserve the existing isolation behavior: inherit the creating session\'s isolation for the same project, otherwise use worktree isolation. Only valid with relationship `independent`; omit for `currentSession`.' },
 		title: { type: 'string', maxLength: 200, description: 'Short title for the new chat or independent session.' },
-		model: { type: 'string', description: 'Optional model ID or display name. Defaults to the current chat\'s model. For `currentSession`, the model must belong to the current session\'s provider; for `independent`, the model selects the new session\'s provider.' },
+		model: { type: 'string', description: 'Optional model ID. Use an exact value from the enum. Defaults to the current chat\'s model. For `currentSession`, the model must belong to the current session\'s provider; for `independent`, the model selects the new session\'s provider.' },
 	},
 	required: ['relationship', 'prompt', 'title'],
 };
+// WODE-END
 
 const getCurrentSessionInputSchema: ToolDefinition['inputSchema'] = {
 	type: 'object',
@@ -189,7 +191,9 @@ export const sessionServerToolDefinitions: IAgentServerToolDefinition[] = [
 	{
 		name: SessionServerToolName.SendMessage,
 		title: 'Send Message',
-		description: 'Send a message to an existing session or chat, starting a new turn there. Provide a session URI from `list_sessions` or an `agent-host-session://` link; a link carrying a chat id targets that specific chat. If the target chat is busy, the message is queued and starts after the active turn completes successfully. Delivery is asynchronous — this tool does not wait for or return the reply.',
+// WODE-START
+		description: 'Send a message to an existing session or chat. Provide a session URI from `list_sessions` or an `agent-host-session://` link; a link carrying a chat id targets that specific chat. If the target chat has an active turn, the message steers it; otherwise the message starts a new turn or queues behind an existing pending message. Delivery is asynchronous — this tool does not wait for or return the reply.',
+// WODE-END
 		inputSchema: sendMessageInputSchema,
 		annotations: { readOnlyHint: false },
 	},
@@ -249,7 +253,9 @@ export interface IAgentServiceSessionServerToolAccessor {
 	readonly createSession: (config: IAgentCreateSessionConfig) => Promise<URI>;
 	readonly getModels: () => readonly IAgentModelInfo[];
 	readonly getCreationDefaults: (source: URI) => ISessionCreationDefaults | undefined;
-	readonly startPrompt: (session: URI, chat: URI, prompt: string, delegation?: IAgentMessageDelegationMeta) => Promise<void>;
+// WODE-START
+	readonly startPrompt: (session: URI, chat: URI, prompt: string, delegation?: IAgentMessageDelegationMeta, mode?: 'steering') => Promise<void>;
+// WODE-END
 	readonly createChat: (session: URI, chat: URI, options?: { title?: string; model?: ModelSelection }) => Promise<void>;
 	readonly renameChat: (session: URI, chat: URI, title: string) => Promise<IRenameTitleResult>;
 	readonly reportToolError: (toolName: SessionServerToolName, error: unknown) => void;
@@ -495,7 +501,10 @@ function resolveModel(modelName: string | undefined, models: readonly IAgentMode
 	const matches = idMatches.length > 0 ? idMatches : availableModels.filter(candidate => candidate.name === modelName);
 	if (matches.length === 0) {
 		const providerSuffix = provider === undefined ? '' : ` for provider "${provider}"`;
-		throw new Error(`Invalid ${SessionServerToolName.CreateSession} input: model must match an available model id or name${providerSuffix}.`);
+// WODE-START
+		const modelIds = [...new Set(availableModels.map(model => model.id))];
+		throw new Error(`Invalid ${SessionServerToolName.CreateSession} input: model must match an available model id or name${providerSuffix}. Available model ids: ${modelIds.length > 0 ? modelIds.join(', ') : '(none; omit model to inherit the current model)'}.`);
+// WODE-END
 	}
 	if (matches.length > 1) {
 		throw new Error(`Invalid ${SessionServerToolName.CreateSession} input: model "${modelName}" is ambiguous; use one of these model ids: ${matches.map(model => model.id).join(', ')}.`);
@@ -829,7 +838,11 @@ export async function applyCreateSessionTool(accessor: ISessionServerToolAccesso
 		throw new Error(`Refusing to create a session: recursion limit reached (max spawn depth ${maxSessionSpawnDepth}). This session was itself created ${parentDepth} level(s) deep.`);
 	}
 	let workspace = args.workspace;
-	if (args.worktree === false) {
+// WODE-START
+	// An explicit folder must retain its uncommitted files, including in an existing worktree.
+	const explicitWorkspace = parseWorkspaceUri((rawArgs as { workspace: string }).workspace);
+	if (args.worktree === false && !isEqual(explicitWorkspace, workspace)) {
+// WODE-END
 		const [primaryRoot, ...linkedRoots] = await accessor.getWorktreeRoots(workspace);
 		if (primaryRoot && linkedRoots.some(root => isEqual(root, workspace))) {
 			workspace = primaryRoot;
@@ -1129,34 +1142,51 @@ export function getSendMessageArgs(rawArgs: unknown, sessions: readonly IAgentSe
 	const sessionInput = getRequiredString(args.session, 'session', SessionServerToolName.SendMessage);
 	const session = resolveKnownSession(sessionInput, sessions);
 	if (!session) {
-		throw new Error(`Invalid ${SessionServerToolName.SendMessage} input: session must match the URI of a known session (see list_sessions).`);
+// WODE-START
+		throw new Error(`Invalid ${SessionServerToolName.SendMessage} input: session must identify a known session using an explicitly supplied session URI or agent-host-session:// link.`);
+// WODE-END
 	}
 	const chatId = parseOpenSessionLinkChatId(sessionInput);
 	const chat = URI.parse(chatId ? buildChatUri(session.toString(), chatId) : buildDefaultChatUri(session.toString()));
 	return { session, chat, message, ...(chatId !== undefined ? { chatId } : {}) };
 }
 
+// WODE-START
 /**
- * Sends a message to an existing session/chat, starting a new turn there or
- * queuing it behind the target chat's active or pending messages.
+ * Sends a message to an existing session/chat, steering an active turn,
+ * starting a new turn when idle, or queuing behind another pending message.
  * Refuses to target {@link currentChannel} (the chat channel the tool runs on)
  * to avoid a session trivially messaging itself in a loop.
  */
+// WODE-END
 export async function applySendMessageTool(accessor: ISessionServerToolAccessor, rawArgs: unknown, currentChannel?: ProtocolURI, sourceTurnId?: string, stateManager?: AgentHostStateManager): Promise<string> {
 	const sessions = await accessor.listSessions();
-	const { session, chat, chatId, message } = getSendMessageArgs(rawArgs, sessions);
+// WODE-START
+	const { session, chat, chatId, message: originalMessage } = getSendMessageArgs(rawArgs, sessions);
+// WODE-END
 	if (currentChannel && chat.toString() === URI.parse(currentChannel).toString()) {
 		throw new Error(`Invalid ${SessionServerToolName.SendMessage} input: refusing to send a message to the current chat.`);
 	}
 	const sourceChat = currentChannel ? URI.parse(currentChannel) : undefined;
 	const sourceSession = sourceChat ? currentSessionUri(sourceChat.toString()) : undefined;
+// WODE-START
+	const message = sourceSession && sourceChat
+		? `Message from another agent.\nReply-to: ${buildOpenSessionLinkUri(sourceSession, parseChatUri(sourceChat.toString())?.chatId)}\n\n${originalMessage}`
+		: originalMessage;
+// WODE-END
 	const delegation: IAgentMessageDelegationMeta | undefined = sourceSession ? {
 		sourceSession: sourceSession.toString(),
 		sourceChat: sourceChat?.toString(),
 		...(sourceTurnId !== undefined ? { sourceTurnId } : {}),
 	} : undefined;
 	const targetState = stateManager?.getChatState(chat.toString());
-	if (stateManager && (targetState?.activeTurn || targetState?.steeringMessage || targetState?.queuedMessages?.length)) {
+// WODE-START
+	if (targetState?.activeTurn) {
+		await accessor.startPrompt(session, chat, message, delegation, 'steering');
+		return `Steering message submitted (${buildOpenSessionLinkUri(session, chatId)}).`;
+	}
+	if (stateManager && (targetState?.steeringMessage || targetState?.queuedMessages?.length)) {
+// WODE-END
 		const queuedMessage: Message = {
 			text: message,
 			origin: { kind: MessageKind.Agent },
@@ -1514,6 +1544,24 @@ export function createSessionServerToolGroup(accessor?: ISessionServerToolAccess
 	let sentMessageCount = 0;
 	const group: IServerToolGroup = {
 		definitions: sessionServerToolDefinitions,
+// WODE-START
+		getDefinitions() {
+			if (!accessor) {
+				return sessionServerToolDefinitions;
+			}
+			const modelIds = [...new Set(accessor.getModels().map(model => model.id))];
+			const properties = { ...createSessionInputSchema.properties };
+			if (modelIds.length > 0) {
+				properties.model = { ...properties.model, enum: modelIds };
+			} else {
+				delete properties.model;
+			}
+			return sessionServerToolDefinitions.map(definition => definition.name === SessionServerToolName.CreateSession ? {
+				...definition,
+				inputSchema: { ...createSessionInputSchema, properties },
+			} : definition);
+		},
+// WODE-END
 		// Remove after 2026-10-26; self-mapped because its arguments differ from create_session.
 		legacyToolNames: new Map([[SessionServerToolName.CreateChat, SessionServerToolName.CreateChat]]),
 		materializeDefinitions: true,

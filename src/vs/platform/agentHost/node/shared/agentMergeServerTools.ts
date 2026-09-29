@@ -8,6 +8,9 @@ import { parse } from '../../../../base/common/json.js';
 import type { IAgentServerToolDefinition } from '../../common/agentServerTools.js';
 import type { AgentHostStateManager } from '../agentHostStateManager.js';
 import type { IServerToolDisplay, IServerToolDisplayResult, IServerToolGroup } from './agentServerToolHost.js';
+// WODE-START
+import { wodeAgentMergeToolsEnabled } from './wodeServerToolPolicy.js';
+// WODE-END
 
 export const setAgentMergeEnabledToolName = 'setAgentMergeEnabled';
 export const readAgentMergeCIToolName = 'readAgentMergeCI';
@@ -148,7 +151,14 @@ export function createAgentMergeServerToolGroup(accessor?: IAgentMergeToolAccess
 	return {
 		definitions,
 		isEnabled: toolName => accessor?.isEnabled() === true && definitions.some(definition => definition.name === toolName),
-		isEnabledForSession: () => true,
+		isEnabledForSession: () => {
+// WODE-START
+			if (!wodeAgentMergeToolsEnabled) {
+				return false;
+			}
+// WODE-END
+			return true;
+		},
 		canRequireConfirmation: toolName => toolName === setAgentMergeEnabledToolName,
 		execute: (_stateManager: AgentHostStateManager, context, toolName: string, rawArgs: unknown) => {
 			if (!accessor) {

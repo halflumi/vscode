@@ -6,10 +6,18 @@
 import { Disposable } from '../../../../../base/common/lifecycle.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { ILogService } from '../../../../log/common/log.js';
-import type { IAgentHostChatContribution, IAgentHostChatContributionContext, IHydrationContext, IOutgoingTurn } from '../../../common/agentHostChatContributionsService.js';
+// WODE-START
+import type { IAgentHostChatContribution, IAgentHostChatContributionContext, IHydrationContext } from '../../../common/agentHostChatContributionsService.js';
+// WODE-END
 import { parseAgentMessageDelegationMeta, readAgentMessageDelegationMeta, toAgentMessageDelegationMeta } from '../../../common/meta/agentMessageDelegationMeta.js';
 import { ISessionDataService } from '../../../common/sessionDataService.js';
 import { chatStorageUri, MessageKind, type Turn } from '../../../common/state/sessionState.js';
+
+// WODE-START
+import type { IDispatchedAction } from '../../../common/agentHostChatContributionsService.js';
+import { ActionType } from '../../../common/state/sessionActions.js';
+import type { Message, URI as ProtocolURI } from '../../../common/state/sessionState.js';
+// WODE-END
 
 /** Persists agent-authored turn delegation and restores it after provider replay. */
 export class TurnDelegationContribution extends Disposable implements IAgentHostChatContribution {
@@ -25,23 +33,35 @@ export class TurnDelegationContribution extends Disposable implements IAgentHost
 		super();
 	}
 
-	async onOutgoingTurn(turn: IOutgoingTurn): Promise<undefined> {
-		const delegation = readAgentMessageDelegationMeta(turn.message);
-		if (!delegation) {
-			return undefined;
+// WODE-START
+	// Provider-created steering turns bypass onOutgoingTurn.
+	onDidDispatchAction(dispatched: IDispatchedAction): void {
+		const { action } = dispatched;
+		if (dispatched.rejectionReason !== undefined || action.type !== ActionType.ChatTurnStarted) {
+			return;
 		}
-		const storage = chatStorageUri(turn.chat);
+		void this._wodePersistDelegation(action.message, action.turnId, dispatched.channel).catch(error => {
+			this._logService.warn(`[TurnDelegationContribution] Failed to persist turn delegation for ${dispatched.channel}/${action.turnId}`, error);
+		});
+	}
+
+	private async _wodePersistDelegation(message: Message, turnId: string, chat: ProtocolURI): Promise<void> {
+		const delegation = readAgentMessageDelegationMeta(message);
+		if (!delegation) {
+			return;
+		}
+		const storage = chatStorageUri(chat);
 		if (!storage) {
-			return undefined;
+			return;
 		}
 		const ref = this._sessionDataService.openDatabase(storage);
 		try {
-			await ref.object.setTurnDelegation(turn.turnId, JSON.stringify(delegation));
+			await ref.object.setTurnDelegation(turnId, JSON.stringify(delegation));
 		} finally {
 			ref.dispose();
 		}
-		return undefined;
 	}
+// WODE-END
 
 	async onHydrateTurns(context: IHydrationContext, turns: readonly Turn[]): Promise<readonly Turn[]> {
 		if (turns.length === 0) {
