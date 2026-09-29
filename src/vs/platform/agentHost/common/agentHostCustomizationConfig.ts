@@ -44,7 +44,10 @@ export const enum AgentHostConfigKey {
 
 export const SESSION_CUSTOMIZATION_DISCOVERY_MODES = ['scan', 'discover'] as const;
 export type SessionCustomizationDiscoveryMode = typeof SESSION_CUSTOMIZATION_DISCOVERY_MODES[number];
-export const DEFAULT_SESSION_CUSTOMIZATION_DISCOVERY_MODE: SessionCustomizationDiscoveryMode = 'discover';
+// WODE-START
+// Wode's extra agent/skill roots are registered with the host scanner, not SDK discovery.
+export const DEFAULT_SESSION_CUSTOMIZATION_DISCOVERY_MODE: SessionCustomizationDiscoveryMode = 'scan';
+// WODE-END
 
 /**
  * Persisted on-disk shape for a host-configured plugin. Kept stable across

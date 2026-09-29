@@ -331,6 +331,8 @@ export const WELL_KNOWN_PICKER_PROPERTIES: ReadonlySet<string> = new Set<string>
 	ClaudeSessionConfigKey.PermissionMode,
 	CodexSessionConfigKey.PermissionsPreset,
 // WODE-START
+	SessionConfigKey.WodeDisabledSkills,
+	SessionConfigKey.WodeDisabledAgents,
 	SessionConfigKey.WodeCompactionThreshold,
 // WODE-END
 ]);

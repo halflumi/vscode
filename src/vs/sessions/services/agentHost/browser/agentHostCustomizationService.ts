@@ -43,6 +43,10 @@ export class AgentHostCustomizationService extends AbstractAgentHostCustomizatio
 	}
 
 	private _getSession(sessionResource: URI): ISession | undefined {
+// WODE-START
+		// Chat resources use fragments, but customizations belong to their parent session.
+		sessionResource = sessionResource.with({ fragment: '' });
+// WODE-END
 		const activeSession = this._sessionsService.activeSession.get();
 		if (activeSession && isEqual(activeSession.resource, sessionResource)) {
 			return activeSession;

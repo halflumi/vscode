@@ -114,6 +114,8 @@ export interface IByokLmChatRequest {
 // WODE-START
 	/** Copilot request classification used to recognize conversation compaction. */
 	readonly interactionType?: string;
+	/** Workspace path forwarded from the session-scoped provider. */
+	readonly workingDirectory?: string;
 // WODE-END
 }
 

@@ -905,6 +905,13 @@ export function getPastTenseMessage(toolName: string, displayName: string, param
 // display in this file).
 // =============================================================================
 
+// WODE-START
+// Context-load events describe preloaded prompt context, not an explicit user-visible skill step.
+export function wodeIsHiddenSkillInvocation(data: SkillInvokedData): boolean {
+	return data.trigger === 'context-load';
+}
+// WODE-END
+
 /**
  * Builds a stable synthetic tool call id for a `skill.invoked` event so
  * reconnect/replay produces the same id as the original live emit. The id

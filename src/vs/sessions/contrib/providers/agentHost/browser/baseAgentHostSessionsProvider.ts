@@ -76,6 +76,9 @@ import { parseGitHubPullRequestUrl } from '../../../github/common/utils.js';
 import { mapProtocolStatus } from './agentHostDiffs.js';
 import { createActiveSessionSubscriptionObs, createChangesets, IAgentHostChangeset, selectMostRecentChatUri } from './agentHostSessionChangesets.js';
 import { createSessionOutputObs, ISessionOutputObs } from './agentHostSessionFiles.js';
+// WODE-START
+import { wodeReadDisabledCustomizations } from './wodeDisabledCustomizations.js';
+// WODE-END
 
 const STORAGE_KEY_REMEMBERED_SESSION_CONFIG_VALUES = 'sessions.agentHost.sessionConfigPicker.selectedValues';
 const UNSAFE_SESSION_CONFIG_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
@@ -2144,6 +2147,16 @@ class NewSession extends Disposable {
 
 	private readonly _logService: ILogService;
 	private readonly _providerId: string;
+// WODE-START
+	private _wodeDisabledCustomizationsConfig: Record<string, unknown> | undefined;
+	private _wodeDisabledCustomizationsConfigPromise: Promise<Record<string, unknown>> | undefined;
+
+	private _wodeGetDisabledCustomizationsConfig(): Promise<Record<string, unknown>> {
+		// Config resolution and eager creation share one snapshot per draft.
+		return this._wodeDisabledCustomizationsConfigPromise ??= this._options.instantiationService.invokeFunction(wodeReadDisabledCustomizations, this.workspaceUri).then(config =>
+			this._wodeDisabledCustomizationsConfig = config);
+	}
+// WODE-END
 
 	constructor(
 		ctx: INewSessionConstructionContext,
@@ -2366,7 +2379,12 @@ class NewSession extends Disposable {
 	// -- Config --------------------------------------------------------------
 
 	getConfig(): ResolveSessionConfigResult | undefined { return this._config; }
-	getConfigValues(): Record<string, unknown> | undefined { return this._config?.values; }
+// WODE-START
+	getConfigValues(): Record<string, unknown> | undefined {
+		// First-send fallback still needs the snapshot if schema resolution failed.
+		return this._wodeDisabledCustomizationsConfig ? { ...this._config?.values, ...this._wodeDisabledCustomizationsConfig } : this._config?.values;
+	}
+// WODE-END
 
 	trackConfigResolution(promise: Promise<void>): Promise<void> {
 		this._configResolution = promise;
@@ -2392,6 +2410,9 @@ class NewSession extends Disposable {
 	}
 
 	async waitForConfigurationReady(): Promise<void> {
+// WODE-START
+		await raceCancellationError(this._wodeGetDisabledCustomizationsConfig(), this.cancellationToken);
+// WODE-END
 		while (this._configOperation || this._configResolution) {
 			if (this._configOperation) {
 				await raceCancellationError(this._configOperation, this.cancellationToken);
@@ -2473,9 +2494,14 @@ class NewSession extends Disposable {
 	 */
 	async resolveConfig(connection: IAgentConnection, strict = false): Promise<boolean> {
 		const seq = ++this._configRequestSeq;
-		const values = this._config?.values ?? this._unresolvedConfigValues;
+// WODE-START
+		let values = this._config?.values ?? this._unresolvedConfigValues;
+// WODE-END
 		this._isResolvingConfig.set(true, undefined);
 		try {
+// WODE-START
+			values = { ...values, ...await this._wodeGetDisabledCustomizationsConfig() };
+// WODE-END
 			const result = await connection.resolveSessionConfig({
 				provider: this.agentProvider,
 				workingDirectory: this.workspaceUri,
@@ -2571,6 +2597,9 @@ class NewSession extends Disposable {
 
 			try {
 				await this._activeClientScope.whenResolved();
+// WODE-START
+				const disabledCustomizationsConfig = await this._wodeGetDisabledCustomizationsConfig();
+// WODE-END
 				if (this._backendUri?.toString() !== backendUri.toString()) {
 					return;
 				}
@@ -2581,7 +2610,9 @@ class NewSession extends Disposable {
 					session: backendUri,
 					...(this._initialSessionTemplate?.modelId ? { model: this.getSelectedModel() } : {}),
 					workingDirectories: this.workspaceUri ? [this.workspaceUri] : undefined,
-					config: this._config?.values,
+// WODE-START
+					config: { ...this._config?.values, ...disabledCustomizationsConfig },
+// WODE-END
 					_meta: this._initialMetadata,
 					// MCP-style opt-in: offer to receive `progress` for any
 					// long-running bring-up (chiefly the lazy first-use SDK

@@ -67,6 +67,9 @@ import { ICustomizationMigrationTelemetryService } from '../promptSyntax/service
 import { findLast } from '../../../../../base/common/arraysFind.js';
 import { ChatMode } from '../chatModes.js';
 import { AICustomizationManagementCommands, AICustomizationManagementSection, getCustomizationMigrationHintDismissedStorageKey } from '../aiCustomizationWorkspaceService.js';
+// WODE-START
+import { INotificationService } from '../../../../../platform/notification/common/notification.js';
+// WODE-END
 
 const serializedChatKey = 'interactive.sessions';
 const customizationMigrationHintShownStateKey = 'customizationMigrationHintShown';
@@ -283,6 +286,9 @@ export class ChatService extends Disposable implements IChatService {
 		@ILanguageModelsService private readonly languageModelsService: ILanguageModelsService,
 		@IChatDebugService private readonly chatDebugService: IChatDebugService,
 		@ICustomizationMigrationTelemetryService private readonly customizationMigrationTelemetryService: ICustomizationMigrationTelemetryService,
+// WODE-START
+		@INotificationService private readonly notificationService: INotificationService,
+// WODE-END
 	) {
 		super();
 
@@ -1153,6 +1159,22 @@ export class ChatService extends Disposable implements IChatService {
 		return modelRef;
 	}
 
+// WODE-START
+	private wodeNotifyIfDefaultAgentDisabled(sessionResource: URI, modeInfo: IChatRequestModeInfo | undefined, getParsedRequest: () => IParsedChatRequest): string | undefined {
+		const isCopilotSdk = this.chatSessionService.getChatSessionContribution(getChatSessionType(sessionResource))?.agentHostProviderId === 'copilotcli';
+		if (isCopilotSdk && modeInfo?.kind === ChatModeKind.Agent && modeInfo.isBuiltin && !modeInfo.modeInstructions) {
+			const parsedRequest = getParsedRequest();
+			if (!parsedRequest.parts.some(part => part instanceof ChatRequestAgentPart) && parsedRequest.parts.some(part => part instanceof ChatRequestSlashCommandPart)) {
+				return undefined;
+			}
+			const reason = 'Copilot SDK\'s default Agent is disabled. Select a custom agent.';
+			this.notificationService.warn(reason);
+			return reason;
+		}
+		return undefined;
+	}
+// WODE-END
+
 	async resendRequest(request: IChatRequestModel, options?: IChatSendRequestOptions, preserveRequestId = false): Promise<void> {
 		const model = this._sessionModels.get(request.session.sessionResource);
 		if (!model && model !== request.session) {
@@ -1161,6 +1183,12 @@ export class ChatService extends Disposable implements IChatService {
 		if (model.isReadOnly.get()) {
 			return;
 		}
+
+// WODE-START
+		if (this.wodeNotifyIfDefaultAgentDisabled(model.sessionResource, options?.modeInfo, () => request.message)) {
+			return;
+		}
+// WODE-END
 
 		const cts = this._pendingRequests.get(request.session.sessionResource);
 		if (cts) {
@@ -1273,6 +1301,14 @@ export class ChatService extends Disposable implements IChatService {
 		const isEligibleRequest = (request: IChatRequestModel) => !request.isSystemInitiated && !request.isHiddenFromTranscript;
 		const startsNewSession = !model.getRequests().some(isEligibleRequest)
 			&& !model.getPendingRequests().some(pending => isEligibleRequest(pending.request));
+// WODE-START
+		const initialLocation = model.initialLocation;
+		const disabledAgentReason = this.wodeNotifyIfDefaultAgentDisabled(sessionResource, options?.modeInfo,
+			() => this.parseChatRequest(sessionResource, request, options?.location ?? initialLocation, options));
+		if (disabledAgentReason) {
+			return { kind: 'rejected', reason: disabledAgentReason, newSessionResource };
+		}
+// WODE-END
 
 		// Internally blank widgets use special sessions with an untitled- path.
 		// We do not want these leaking out to the rest of code. On the first

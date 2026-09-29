@@ -47,8 +47,10 @@ import { describeSystemMessageConfig, fullSystemPrompt } from './prompts/systemM
 import { buildSandboxConfigForSdk, type SandboxConfig } from './sandboxConfigForSdk.js';
 import { CLIENT_TOOL_SEARCH_REFERENCE_NAME, agentHostModelSupportsToolSearch } from './toolSearchDeferral.js';
 // WODE-START
+import { platformSessionSchema } from '../../common/agentHostSchema.js';
 import { wodeCopilotSessionSchema, wodeDefaultCompactionThreshold, type WodeCompactionThreshold } from '../../common/copilotCompactionWode.js';
 import { SessionConfigKey } from '../../common/sessionConfigKeys.js';
+import { wodePreserveSkillCatalog } from './copilotSessionLauncherWode.js';
 // WODE-END
 
 export const ThinkingLevelConfigKey = 'thinkingLevel';
@@ -750,6 +752,10 @@ export class CopilotSessionLauncher implements ICopilotSessionLauncher {
 		try {
 			await this._applyScriptSafety(raw, sessionId);
 			await applySandboxConfig(raw, sandboxConfig(), sessionId, this._logService);
+// WODE-START
+			// Keep SDK built-ins from bypassing AHP's published agent catalog.
+			await raw.rpc.options.update({ includedBuiltinAgents: [] });
+// WODE-END
 		} catch (err) {
 			// Nothing owns `raw` until it is wrapped below, so a fail-closed launch has
 			// to disconnect it here or the runtime keeps an orphaned session alive.
@@ -876,6 +882,13 @@ export class CopilotSessionLauncher implements ICopilotSessionLauncher {
 		// createSession and resumeSession advertise the models to the runtime.
 		const byok = await this._resolveByokSessionConfig(plan.sessionId);
 		const hydraFusionEnabled = this._configurationService.getRootValue(copilotCliConfigSchema, CopilotCliConfigKey.HydraFusion) === true;
+// WODE-START
+		if (plan.workingDirectory) {
+			for (const provider of byok.providers ?? []) {
+				provider.headers = { ...provider.headers, 'x-wode-working-directory': encodeURIComponent(plan.workingDirectory.fsPath) };
+			}
+		}
+// WODE-END
 		const enableCustomTerminalTool = this._configurationService.getRootValue(copilotCliConfigSchema, CopilotCliConfigKey.EnableCustomTerminalTool) === true;
 		let shellTools: Awaited<ReturnType<typeof createShellTools>> = [];
 		if (enableCustomTerminalTool) {
@@ -962,9 +975,11 @@ export class CopilotSessionLauncher implements ICopilotSessionLauncher {
 		// Resolved once per (re)launch — the SDK has no mid-session system-message
 		// update, so this reflects the model/tools/settings at launch time. Log a
 		// summary at info for prompt observability; the full config at trace.
-		const systemMessage = promptOverrides.systemPrompt !== undefined
+// WODE-START
+		const systemMessage = wodePreserveSkillCatalog(promptOverrides.systemPrompt !== undefined
 			? fullSystemPrompt(promptOverrides.systemPrompt)
-			: agentHostPromptRegistry.resolveSystemMessageConfig(effectiveModel, promptContext);
+			: agentHostPromptRegistry.resolveSystemMessageConfig(effectiveModel, promptContext));
+// WODE-END
 		this._logService.info(`[Copilot:${plan.sessionId}] Resolved system message: ${describeSystemMessageConfig(systemMessage)}`);
 		const additionalDisabledMcpServers = plan.isEphemeral ? [
 			...plugins.flatMap(plugin => plugin.mcpServers.map(server => server.name)),
@@ -1016,7 +1031,9 @@ export class CopilotSessionLauncher implements ICopilotSessionLauncher {
 			enableMcpApps: true,
 			githubMcpToolConfig: { disableFormDeferral: true },
 			enableFileHooks: true,
-			enableConfigDiscovery: true,
+// WODE-START
+			enableConfigDiscovery: false,
+// WODE-END
 			enableSkills: true,
 			requestExtensions: false, // force-disable copilot extension management tools (otherwise enabled in experimental mode)
 			onPermissionRequest: request => runtime.handlePermissionRequest(request),
@@ -1068,6 +1085,12 @@ export class CopilotSessionLauncher implements ICopilotSessionLauncher {
 			// events. Without this, sessions default to "off".
 			remoteSession: this._configurationService.getRootValue(platformRootSchema, AgentHostSessionSyncEnabledConfigKey) === true ? 'export' : undefined,
 			enableManagedSettings: true,
+// WODE-START
+			// Keep SDK-discovered content from bypassing AHP's customization and disabled-skill policy.
+			includedBuiltinSkills: [],
+			skipCustomInstructions: true,
+			disabledSkills: this._configurationService.getEffectiveValue(runtime.configurationResource.toString(), platformSessionSchema, SessionConfigKey.WodeDisabledSkills),
+// WODE-END
 		};
 	}
 }

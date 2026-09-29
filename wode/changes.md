@@ -32,3 +32,16 @@
 - Hide empty Session Info sections in the usage hover.
 - Add `wodi/compact.agent.md`.
 - Add per-session background-compaction threshold config.
+
+## Wode: agent customization
+
+- Preserve plain agent prompts and the SDK-generated skill catalog, without SDK default instructions or wrappers.
+- Discover agents and skills in `.vscode` and `~/.wode/wodi` directories.
+- Disable bundled agents and skills, plus SDK instruction loading.
+- Add `wode.disabledAgents` and `wode.disabledSkills`.
+- Ban default agent in ordinary Copilot SDK chats.
+- Add `<workspace_root>`.
+- Add `wodi/powershell.md`. Remove `powershell`'s `description`.
+- Preserve skills across model switches.
+- Hide preloaded skill steps in the UI.
+- Fix stale MCP startup state.

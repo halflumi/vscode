@@ -100,6 +100,12 @@ export class AgenticPromptsService extends PromptsService {
 	 * the lowest priority, so user/workspace skills of the same name win).
 	 */
 	protected override async getBuiltinPromptFiles(type: PromptsType, token: CancellationToken): Promise<readonly IBuiltinPromptPath[]> {
+// WODE-START
+		const disableBuiltinSkills = true;
+		if (disableBuiltinSkills) {
+			return [];
+		}
+// WODE-END
 		if (type !== PromptsType.skill) {
 			return [];
 		}

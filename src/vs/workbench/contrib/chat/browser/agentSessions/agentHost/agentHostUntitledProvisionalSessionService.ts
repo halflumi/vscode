@@ -1097,6 +1097,10 @@ export class AgentHostUntitledProvisionalSessionService extends Disposable imple
 			return undefined;
 		}
 		const config: Record<string, unknown> = { [SessionConfigKey.Isolation]: 'folder' };
+// WODE-START
+		config[SessionConfigKey.WodeDisabledSkills] = this._configurationService.getValue<string[]>(SessionConfigKey.WodeDisabledSkills);
+		config[SessionConfigKey.WodeDisabledAgents] = this._configurationService.getValue<string[]>(SessionConfigKey.WodeDisabledAgents);
+// WODE-END
 
 		const configuredDefaults = this._configurationService.getValue<IChatDefaultConfiguration>(ChatConfiguration.DefaultConfiguration);
 		const policyValue = this._configurationService.inspect<boolean>(ChatConfiguration.GlobalAutoApprove).policyValue;

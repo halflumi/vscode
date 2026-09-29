@@ -202,6 +202,10 @@ export class ByokLmProxyService extends LoopbackProxyServer<ByokLmProxyState> im
 		try {
 			bridgeRequest = responsesRequestToBridge(vendor, body);
 // WODE-START
+			const workingDirectory = req.headers['x-wode-working-directory'];
+			if (typeof workingDirectory === 'string') {
+				bridgeRequest = { ...bridgeRequest, workingDirectory: decodeURIComponent(workingDirectory) };
+			}
 			if (req.headers['x-interaction-type'] === 'conversation-compaction') {
 				bridgeRequest = { ...bridgeRequest, interactionType: 'conversation-compaction' };
 			}

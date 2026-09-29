@@ -102,6 +102,11 @@ import { createCopilotFailureCorrelation, reportCopilotModelCallFailure, reportC
 import { reportCopilotTodoStoreOperation } from './copilotTodoStoreTelemetry.js';
 import { ModelCallTurnCorrelation } from './modelCallTurnCorrelation.js';
 import { agentModelCallMetaKey, readAgentModelCallDiagnostics } from '../../common/meta/agentModelCallMeta.js';
+// WODE-START
+import { wodeShouldSkipModelChange } from './copilotAgentSessionWode.js';
+import { WodeCopilotMcpInventory } from './copilotMcpInventoryWode.js';
+import { wodeIsHiddenSkillInvocation } from './copilotToolDisplay.js';
+// WODE-END
 
 type CopilotSdkAttachment = Required<MessageOptions>['attachments'][number];
 type GitHubCredentialsUpdateResult = Awaited<ReturnType<CopilotSession['rpc']['gitHubAuth']['setCredentials']>>;
@@ -564,7 +569,9 @@ interface UsageContext {
 }
 
 /** Which SDK source produced an MCP lifecycle log record. */
-type McpLifecycleOrigin = 'loaded' | 'statusChanged' | 'inventory';
+// WODE-START
+type McpLifecycleOrigin = 'statusChanged' | 'inventory';
+// WODE-END
 
 /**
  * SDK-neutral fields carried into a single MCP lifecycle log record. The
@@ -811,6 +818,9 @@ export class CopilotAgentSession extends Disposable {
 	private readonly _ownerSessionUri: URI;
 	private readonly _controlPlaneRpcTimeoutMs: number;
 	private _controlPlaneDesynchronized = false;
+// WODE-START
+	private _wodeModelConfigurationDirty = false;
+// WODE-END
 	get ownerSessionUri(): URI { return this._ownerSessionUri; }
 	/** @deprecated Compatibility alias for SDK callbacks; this is the exact persistence resource. */
 	get sessionUri(): URI { return this.resourceUri; }
@@ -1164,6 +1174,9 @@ export class CopilotAgentSession extends Disposable {
 	private readonly _serverToolHost: IAgentServerToolHost | undefined;
 	/** Bridges SDK-reported MCP server state into AHP customization actions. */
 	private readonly _mcpCustomizations: McpCustomizationController;
+// WODE-START
+	private readonly _mcpInventory = this._register(new WodeCopilotMcpInventory());
+// WODE-END
 
 	/**
 	 * Fans MCP server notifications (today: `notifications/tools/list_changed`)
@@ -2181,6 +2194,12 @@ export class CopilotAgentSession extends Disposable {
 		return this._mcpLaunchConfigurationDirty;
 	}
 
+// WODE-START
+	get wodeRequiresModelConfigurationRefresh(): boolean {
+		return this._wodeModelConfigurationDirty;
+	}
+// WODE-END
+
 	/**
 	 * Set when a control-plane RPC timed out. Timing out abandons the await but
 	 * cannot cancel the in-flight SDK request, so the model/agent/history state
@@ -2624,6 +2643,9 @@ export class CopilotAgentSession extends Disposable {
 			requiredScopes,
 			toolCalls,
 		});
+// WODE-START
+		this._mcpInventory.wodeInvalidate();
+// WODE-END
 		this._mcpCustomizations.applyOne({
 			name: request.serverName,
 			state: {
@@ -3648,6 +3670,15 @@ export class CopilotAgentSession extends Disposable {
 	}
 
 	async setModel(model: string, reasoningEffort?: SessionConfig['reasoningEffort'], contextTier?: SessionConfig['contextTier'], autoTier?: AutoModeTier | null): Promise<void> {
+// WODE-START
+		if (await wodeShouldSkipModelChange(
+			model, { reasoningEffort, contextTier, autoTier },
+			() => this._awaitControlPlaneRpc('session.model.getCurrent', this._wrapper.session.rpc.model.getCurrent()),
+		)) {
+			this._lastSeenModelId = model;
+			return;
+		}
+// WODE-END
 		this._logService.info(`[Copilot:${this.sessionId}] Changing model to: ${model}`);
 		await this._awaitControlPlaneRpc('session.setModel', this._wrapper.session.setModel(model, {
 			reasoningEffort,
@@ -3655,6 +3686,9 @@ export class CopilotAgentSession extends Disposable {
 			...(autoTier !== undefined ? { autoTier } : {}),
 		}));
 		this._lastSeenModelId = model;
+// WODE-START
+		this._wodeModelConfigurationDirty = true;
+// WODE-END
 	}
 
 	/**
@@ -3841,6 +3875,9 @@ export class CopilotAgentSession extends Disposable {
 		}
 		return this._mcpServerLifecycleSequencer.queue(serverName, async () => {
 			await this._wrapper.session.rpc.mcp.stopServer({ serverName });
+// WODE-START
+			this._mcpInventory.wodeInvalidate();
+// WODE-END
 			this._mcpCustomizations.applyOne({ name: serverName, state: { kind: McpServerStatus.Stopped } });
 		});
 	}
@@ -5779,6 +5816,11 @@ export class CopilotAgentSession extends Disposable {
 					pluginVersion: e.data.pluginVersion,
 				});
 			}
+// WODE-START
+			if (wodeIsHiddenSkillInvocation(e.data)) {
+				return;
+			}
+// WODE-END
 			const parentToolCallId = this._parentToolCallIdForSubagentEvent(e);
 			const synth = synthesizeSkillToolCall(e.data, e.id);
 			this._emitAction({
@@ -6379,7 +6421,9 @@ export class CopilotAgentSession extends Disposable {
 		// change is also logged (with structured metadata) so it flows to the
 		// agent host's OTLP log stream and the per-server Output channels.
 		this._register(wrapper.onMcpServersLoaded(e => {
-			this._logMcpServersSnapshot(e.data.servers.map((s: McpServersLoadedServer) => ({
+// WODE-START
+			// Warm tool-cache summaries can retain pending after the connection is ready.
+			this._logService.trace(`[Copilot:${this.sessionId}] MCP servers loaded; refreshing live inventory`, e.data.servers.map((s: McpServersLoadedServer) => ({
 				name: s.name,
 				status: s.status,
 				error: s.error,
@@ -6387,10 +6431,15 @@ export class CopilotAgentSession extends Disposable {
 				transport: s.transport,
 				pluginName: s.pluginName,
 				pluginVersion: s.pluginVersion,
-			})), 'loaded');
-			this._applyMcpServerList(e.data.servers);
+			})));
+			this._mcpInventory.wodeInvalidate();
+			this._seedMcpServersFromRpc();
+// WODE-END
 		}));
 		this._register(wrapper.onMcpServerStatusChanged(e => {
+// WODE-START
+			this._mcpInventory.wodeInvalidate();
+// WODE-END
 			this._logMcpServerLifecycle({ name: e.data.serverName, status: e.data.status, error: e.data.error, origin: 'statusChanged' });
 			const server = this._toSdkMcpServer(e.data.serverName, e.data.status, e.data.error);
 			if (!server) {
@@ -6433,8 +6482,8 @@ export class CopilotAgentSession extends Disposable {
 		if (!mcpRpc) {
 			return;
 		}
-		const result = await mcpRpc.list();
-		if (!this._store.isDisposed) {
+// WODE-START
+		await this._mcpInventory.wodeRefresh(() => mcpRpc.list(), result => {
 			this._logMcpServersSnapshot(result.servers.map(s => ({
 				name: s.name,
 				status: s.status,
@@ -6444,7 +6493,8 @@ export class CopilotAgentSession extends Disposable {
 				pluginVersion: s.sourcePluginVersion,
 			})), 'inventory');
 			this._applyMcpServerList(result.servers);
-		}
+		});
+// WODE-END
 	}
 
 	private _applyMcpServerList(servers: readonly { readonly name: string; readonly status: SdkMcpServerStatus; readonly error?: string }[]): void {

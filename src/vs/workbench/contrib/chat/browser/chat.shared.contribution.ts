@@ -257,6 +257,9 @@ import './widget/input/editor/chatInputEditorContrib.js';
 import './widget/input/editor/chatInputEditorHover.js';
 import { ChatPasteProvidersFeature } from './widget/input/editor/chatPasteProviders.js';
 import { QuickChatService } from './widgetHosts/chatQuick.js';
+// WODE-START
+import { SessionConfigKey } from '../../../../platform/agentHost/common/sessionConfigKeys.js';
+// WODE-END
 
 CommandsRegistry.registerCommand('_chat.notifyQuestionCarouselAnswer', (accessor: ServicesAccessor, resolveId: string, answers?: import('../common/chatService/chatService.js').IChatQuestionAnswers) => {
 	accessor.get(IChatService).notifyQuestionCarouselAnswer('', resolveId, answers);
@@ -2555,6 +2558,30 @@ configurationRegistry.registerConfiguration({
 		}
 	}
 });
+// WODE-START
+configurationRegistry.registerConfiguration({
+	id: 'wode',
+	title: 'Wode',
+	properties: {
+		[SessionConfigKey.WodeDisabledSkills]: {
+			type: 'array',
+			items: { type: 'string' },
+			default: [],
+			uniqueItems: true,
+			scope: ConfigurationScope.WINDOW,
+			description: 'Skill names to disable in new Copilot Agent Host chats in this workspace. Start a new chat after changing this setting.',
+		},
+		[SessionConfigKey.WodeDisabledAgents]: {
+			type: 'array',
+			items: { type: 'string' },
+			default: [],
+			uniqueItems: true,
+			scope: ConfigurationScope.WINDOW,
+			description: 'Custom agent names to disable in new Copilot Agent Host chats in this workspace. Start a new chat after changing this setting.',
+		},
+	},
+});
+// WODE-END
 Registry.as<IEditorPaneRegistry>(EditorExtensions.EditorPane).registerEditorPane(
 	EditorPaneDescriptor.create(
 		ChatEditor,

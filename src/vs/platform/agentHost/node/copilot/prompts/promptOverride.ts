@@ -22,7 +22,17 @@ export interface IPromptOverrideResult {
 const INLINE_PROMPT_OVERRIDE_SOURCE = 'inlinePromptOverrideString';
 const warnedSources = new Set<string>();
 
+// WODE-START
+// A whitespace override suppresses the SDK default without being treated as an absent prompt;
+// an explicitly configured system prompt still wins through the trailing spread.
 export async function applyConfiguredPromptOverrides(
+	...args: Parameters<typeof wodeApplyConfiguredPromptOverridesOriginal>
+): Promise<IPromptOverrideResult> {
+	return { systemPrompt: ' ', ...await wodeApplyConfiguredPromptOverridesOriginal(...args) };
+}
+
+async function wodeApplyConfiguredPromptOverridesOriginal(
+// WODE-END
 	inlinePromptOverride: string | undefined,
 	promptOverrideFile: string | undefined,
 	tools: readonly Tool[],

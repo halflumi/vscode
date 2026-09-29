@@ -46,6 +46,10 @@ function groupThinkingParts(parts: readonly vscode.LanguageModelThinkingPart[]):
 
 export class LanguageModelAccessPrompt extends PromptElement<Props> {
 	async render() {
+// WODE-START
+		// The BYOK bridge applies Wode's prompt policy, so omit Copilot's safety wrapper.
+		this.props.noSafety = true;
+// WODE-END
 
 		const systemMessages: string[] = [];
 		const chatMessages: (UserMessage | AssistantMessage)[] = [];

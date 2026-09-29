@@ -44,6 +44,8 @@ export const enum SessionConfigKey {
 	/** `'shellInitScripts'` — scripts a client generated for the session, sourced before built-in shell tool commands. */
 	ShellInitScripts = 'shellInitScripts',
 // WODE-START
+	WodeDisabledSkills = 'wode.disabledSkills',
+	WodeDisabledAgents = 'wode.disabledAgents',
 	WodeCompactionThreshold = 'wode.compactionThreshold',
 // WODE-END
 }

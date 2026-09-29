@@ -389,6 +389,22 @@ export const platformSessionSchema = createSchema({
 		sessionMutable: true,
 	}),
 	[SessionConfigKey.ShellInitScripts]: shellInitScriptsProperty,
+// WODE-START
+	[SessionConfigKey.WodeDisabledSkills]: schemaProperty<string[]>({
+		type: 'array',
+		title: 'Disabled Skills',
+		items: { type: 'string', title: 'Skill name' },
+		readOnly: true,
+		sessionMutable: false,
+	}),
+	[SessionConfigKey.WodeDisabledAgents]: schemaProperty<string[]>({
+		type: 'array',
+		title: 'Disabled Agents',
+		items: { type: 'string', title: 'Agent name' },
+		readOnly: true,
+		sessionMutable: false,
+	}),
+// WODE-END
 });
 
 /**

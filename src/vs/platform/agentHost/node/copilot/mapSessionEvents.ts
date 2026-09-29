@@ -24,6 +24,9 @@ import { buildCopilotSystemNotification } from './copilotSystemNotification.js';
 import { buildChatErrorInfoFromCopilotSdkFields } from './copilotSdkChatError.js';
 import { buildMcpChannel, buildMcpTopLevelCustomizationId } from '../shared/mcpCustomizationController.js';
 import { readSimpleAttachmentDisplayKindFromMimeType } from './copilotAttachmentUtils.js';
+// WODE-START
+import { wodeIsHiddenSkillInvocation } from './copilotToolDisplay.js';
+// WODE-END
 
 function tryStringify(value: unknown): string | undefined {
 	try {
@@ -779,6 +782,11 @@ export async function mapSessionEvents(
 				break;
 			}
 			case 'skill.invoked': {
+// WODE-START
+				if (wodeIsHiddenSkillInvocation(e.data)) {
+					break;
+				}
+// WODE-END
 				const synth = synthesizeSkillToolCall(e.data, e.id);
 				const parentToolCallId = resolveParentToolCallId(e.agentId, undefined);
 				const builder = targetBuilderFor(parentToolCallId)

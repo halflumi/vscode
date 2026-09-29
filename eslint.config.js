@@ -3015,5 +3015,14 @@ export default defineConfig(
 		files: ['**/wode*.ts', '**/*Wode.ts'],
 		rules: { 'header/header': 'off' },
 	},
+	{
+		// Keep downstream imports separate to avoid editing upstream import lists.
+		files: [
+			'src/vs/platform/agentHost/node/copilot/copilotAgentSession.ts',
+			'src/vs/platform/agentHost/node/copilot/copilotSessionLauncher.ts',
+			'src/vs/platform/agentHost/node/copilot/mapSessionEvents.ts',
+		],
+		rules: { 'no-duplicate-imports': 'off' },
+	},
 // WODE-END
 );

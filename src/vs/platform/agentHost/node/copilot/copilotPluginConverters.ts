@@ -511,6 +511,11 @@ export function toSdkHooks(
 		};
 	}
 
+// WODE-START
+	// Keep AHP's assembled prompt unchanged instead of accepting SDK-added instruction content.
+	hooks.onUserPromptTransformed = ({ prompt }) => ({ modifiedTransformedPrompt: prompt });
+// WODE-END
+
 	return hooks;
 }
 

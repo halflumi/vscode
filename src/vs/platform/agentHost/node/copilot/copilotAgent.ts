@@ -105,6 +105,7 @@ import { hasClientPluginMcpDefaultCwd, readClientPluginMcpDefaultCwd } from '../
 import { classifyCopilotClientOperationFailure, CopilotClientStartupConfigChangedError, createCopilotFailureCorrelation, isRecognizedCopilotClientStartupFailure, reportCopilotClientOperationFailure, reportCopilotClientRecovery, reportCopilotClientRecoveryTurn, reportCopilotClientStartup, type CopilotClientOperation, type CopilotClientOperationFailureKind, type ICopilotFailureCorrelation } from './copilotFailureTelemetry.js';
 // WODE-START
 import { wodeCopilotSessionSchema, wodeDefaultCompactionThreshold, type WodeCompactionThreshold } from '../../common/copilotCompactionWode.js';
+import { wodeFilterDisabledAgentCustomization, wodeFilterDisabledPluginAgents } from './copilotDisabledAgentsWode.js';
 // WODE-END
 
 interface ICopilotRuntimeManagedSettingsInput {
@@ -3508,6 +3509,7 @@ export class CopilotAgent extends Disposable implements IAgent {
 				: activeClient && currentSnapshot
 					? await activeClient.getRestartReason(entry.appliedSnapshot, current.chatKey, currentSnapshot)
 					: undefined)
+				?? (entry.wodeRequiresModelConfigurationRefresh ? 'modelConfigurationChanged' : undefined)
 				?? (await this._wodeShouldRefreshCompactionThreshold(entry, current.configurationResource) ? 'compactionThresholdChanged' : undefined);
 // WODE-END
 			if (refreshReason) {
@@ -4290,6 +4292,7 @@ export class CopilotAgent extends Disposable implements IAgent {
 				?? (entry?.requiresMcpLaunchConfigurationRefresh ? 'mcpLaunchConfigurationRefresh' : undefined)
 // WODE-START
 				?? (entry?.requiresControlPlaneResync ? 'controlPlaneResync' : undefined)
+				?? (entry?.wodeRequiresModelConfigurationRefresh ? 'modelConfigurationChanged' : undefined)
 				?? (entry && await this._wodeShouldRefreshCompactionThreshold(entry, current.configurationResource) ? 'compactionThresholdChanged' : undefined);
 // WODE-END
 			if (entry && refreshReason) {
@@ -6630,6 +6633,12 @@ class SessionPluginController extends Disposable {
 		}
 	}
 
+// WODE-START
+	private _wodeGetDisabledAgents(): readonly string[] | undefined {
+		return this._parent.configurationService.getEffectiveValue(this._session.toString(), platformSessionSchema, SessionConfigKey.WodeDisabledAgents);
+	}
+// WODE-END
+
 	public getCustomizations(): readonly Customization[] {
 		return this._resolveCustomizationEnablement().customizations;
 	}
@@ -6758,7 +6767,9 @@ class SessionPluginController extends Disposable {
 			agents: [],
 			instructions: [],
 		} satisfies ICopilotPluginInfo] : [];
-		return [
+// WODE-START
+		const plugins: readonly ICopilotPluginInfo[] = [
+// WODE-END
 			...workspaceMcp,
 			...host.filter(item => !!item.plugin && isEnabledForSdk(item.customization))
 				.map(item => ({ ...withSdkRegistration(item.plugin!, item.pluginDir), sourceUri: URI.parse(item.customization.uri), ...(disabledChildren(item.customization) ? { disabledMcpServers: disabledChildren(item.customization) } : {}) })),
@@ -6766,6 +6777,9 @@ class SessionPluginController extends Disposable {
 				.map(item => ({ ...withClientDefaults(item), sourceUri: URI.parse(item.customization.uri), ...(disabledChildren(item.customization) ? { disabledMcpServers: disabledChildren(item.customization) } : {}) })),
 			...sessionPlugins,
 		];
+// WODE-START
+		return wodeFilterDisabledPluginAgents(plugins, this._wodeGetDisabledAgents());
+// WODE-END
 	}
 
 	/**
@@ -7117,6 +7131,9 @@ class SessionPluginController extends Disposable {
 	 * stable.
 	 */
 	private _projectForPublish<T extends Customization>(customization: T): T {
+// WODE-START
+		customization = wodeFilterDisabledAgentCustomization(customization, this._wodeGetDisabledAgents());
+// WODE-END
 		return applyMcpServerRuntimeStates(this._applyEnablement(customization), this.mcpServerStates.get());
 	}
 }

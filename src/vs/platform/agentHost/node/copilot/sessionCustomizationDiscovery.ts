@@ -22,6 +22,9 @@ import { ChildCustomizationType } from '../../common/state/protocol/state.js';
 import { toAgentCustomizationMeta } from '../../common/meta/agentCustomizationMeta.js';
 import { raceCancellationError } from '../../../../base/common/async.js';
 import { toChildCustomizations } from './copilotPluginConverters.js';
+// WODE-START
+import { wodeAppendDiscoveredCustomizations } from './sessionCustomizationDiscoveryWode.js';
+// WODE-END
 
 type AgentsDiscoverRequest = Parameters<CopilotClient['rpc']['agents']['discover']>[0];
 type InstructionSource = Awaited<ReturnType<CopilotClient['rpc']['instructions']['discover']>>['sources'][number];
@@ -153,7 +156,11 @@ const searchRoots: { workspace: ISearchRoot[]; user: ISearchRoot[] } = {
 		{ path: ['.claude', 'skills'], recursive: true, type: DiscoveredType.Skill, name: '.claude' },
 		{ path: ['.github', 'instructions'], recursive: true, type: DiscoveredType.Instruction, name: '.github' },
 		{ path: ['.github', 'hooks'], recursive: true, type: DiscoveredType.Hook, name: '.github' },
-
+// WODE-START
+		{ path: ['.vscode', 'agents'], type: DiscoveredType.Agent, name: '.vscode' },
+		{ path: ['.vscode', 'skills'], recursive: true, type: DiscoveredType.Skill, name: '.vscode' },
+		{ path: ['.vscode', 'skills-ex'], recursive: true, type: DiscoveredType.Skill, name: '.vscode' },
+// WODE-END
 	],
 	user: [
 		{ path: ['.copilot', 'agents'], type: DiscoveredType.Agent, name: '~/.copilot' },
@@ -161,6 +168,10 @@ const searchRoots: { workspace: ISearchRoot[]; user: ISearchRoot[] } = {
 		{ path: ['.copilot', 'skills'], recursive: true, type: DiscoveredType.Skill, name: '~/.copilot' },
 		{ path: ['.copilot', 'instructions'], recursive: true, type: DiscoveredType.Instruction, name: '~/.copilot' },
 		{ path: ['.copilot', 'hooks'], recursive: true, type: DiscoveredType.Hook, name: '~/.copilot' },
+// WODE-START
+		{ path: ['.wode', 'wodi', 'agents'], type: DiscoveredType.Agent, name: '~/.wode' },
+		{ path: ['.wode', 'wodi', 'skills'], recursive: true, type: DiscoveredType.Skill, name: '~/.wode' },
+// WODE-END
 	],
 };
 
@@ -579,23 +590,42 @@ export class SessionCustomizationDiscovery extends Disposable {
 
 		try {
 			const pluginFiles = new ResourceSet();
+// WODE-START
+			const wodeDirectories: IDiscoveredDirectory[] = [];
+			const seen = new ResourceSet();
+			const watches = new ResourceMap<IWatchSpec>();
+			await Promise.all([
+				...searchRoots.workspace.filter(root => root.path[0] === '.vscode').flatMap(root =>
+					this._workingDirectories.map(base => this._scanRoot(base, root, seen, wodeDirectories, watches, token))),
+				...searchRoots.user.filter(root => root.path[0] === '.wode').map(root =>
+					this._scanRoot(this._userHome, root, seen, wodeDirectories, watches, token)),
+			]);
+			const discoveredDirectories = [...this._discoveredDirectories, ...wodeDirectories];
+// WODE-END
 			const [agents, rules, skills, hooks] = await Promise.all([
 				this.discoverAgents(p, client, pluginFiles, token),
 				this.discoverRules(p, client, pluginFiles, token),
 				this.discoverSkills(p, client, pluginFiles, token),
 				this.discoverHooks(token),
-				this._updateWatchers(this._discoveredDirectories, token)
+// WODE-START
+				this._updateWatchers(discoveredDirectories, token)
+// WODE-END
 			]);
+// WODE-START
+			await wodeAppendDiscoveredCustomizations(wodeDirectories, agents, skills, this._fileService, token);
+// WODE-END
 			throwIfCancelled(token);
 			const pluginCustomizations = await this.toPluginCustomizations(pluginFiles, token);
 			const isPluginChild = (customization: ChildCustomization) => pluginCustomizations.some(plugin =>
 				extUriBiasedIgnorePathCase.isEqualOrParent(URI.parse(customization.uri), URI.parse(plugin.uri))
 			);
 			const result: DirectoryCustomization[] = [];
-			await this.toDirectoryCustomizations(CustomizationType.Agent, agents.filter(agent => !isPluginChild(agent)), this._discoveredDirectories, result);
-			await this.toDirectoryCustomizations(CustomizationType.Rule, rules.filter(rule => !isPluginChild(rule)), this._discoveredDirectories, result);
-			await this.toDirectoryCustomizations(CustomizationType.Skill, skills.filter(skill => !isPluginChild(skill)), this._discoveredDirectories, result);
-			await this.toDirectoryCustomizations(CustomizationType.Hook, hooks, this._discoveredDirectories, result);
+// WODE-START
+			await this.toDirectoryCustomizations(CustomizationType.Agent, agents.filter(agent => !isPluginChild(agent)), discoveredDirectories, result);
+			await this.toDirectoryCustomizations(CustomizationType.Rule, rules.filter(rule => !isPluginChild(rule)), discoveredDirectories, result);
+			await this.toDirectoryCustomizations(CustomizationType.Skill, skills.filter(skill => !isPluginChild(skill)), discoveredDirectories, result);
+			await this.toDirectoryCustomizations(CustomizationType.Hook, hooks, discoveredDirectories, result);
+// WODE-END
 			const sortedResult: SessionDiscoveredCustomization[] = [
 				...result.sort(compareDirectoryCustomization),
 				...pluginCustomizations.sort((a, b) => compareStrings(a.uri, b.uri)),

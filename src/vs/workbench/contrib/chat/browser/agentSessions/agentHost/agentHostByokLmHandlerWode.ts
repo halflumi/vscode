@@ -1,6 +1,7 @@
-import type { WodeByokLmChatProgress, IByokLmChatRequest, IByokLmOutputItem } from '../../../../../../platform/agentHost/common/agentHostByokLm.js';
+import type { IJSONSchema } from '../../../../../../base/common/jsonSchema.js';
+import type { WodeByokLmChatProgress, IByokLmChatRequest, IByokLmOutputItem, IByokLmTool, IByokLmFunctionTool } from '../../../../../../platform/agentHost/common/agentHostByokLm.js';
 import { URI } from '../../../../../../base/common/uri.js';
-import type { IFileService } from '../../../../../../platform/files/common/files.js';
+import { FileOperationResult, type IFileService, toFileOperationResult } from '../../../../../../platform/files/common/files.js';
 import type { IPathService } from '../../../../../services/path/common/pathService.js';
 import { parseFrontMatter } from '../../../../../../base/common/yaml.js';
 
@@ -50,7 +51,35 @@ export async function wodePatchRequest(
 	pathService: IPathService,
 ): Promise<IByokLmChatRequest> {
 	request = await prepareCompactionRequest(request, fileService, pathService);
-	return request;
+	if (request.instructions) {
+		request = { ...request, instructions: cleanSystemPrompt(request.instructions) };
+	}
+	if (request.workingDirectory) {
+		request = { ...request, instructions: `${request.instructions ?? ''}\n\n<workspace_root>${request.workingDirectory}</workspace_root>` };
+	}
+	const tools = await customizeTools(request.tools, fileService, pathService);
+	return tools === request.tools ? request : { ...request, tools };
+}
+
+function cleanSystemPrompt(text: string): string {
+	text = text.replaceAll('\r\n', '\n');
+	const catalog = /^\s*<tools>\s*(<available_skills>[\s\S]*?<\/available_skills>)\s*<\/tools>\s*/.exec(text);
+	if (catalog) {
+		text = text.slice(catalog[0].length);
+	}
+	const content = text.trimStart().startsWith('<agent_instructions>\n')
+		? cleanMainSystemPrompt(text)
+		: text;
+	return catalog ? `${content}\n\n${catalog[1]}` : content;
+}
+
+function cleanMainSystemPrompt(text: string): string {
+	const content = /^\s*<agent_instructions>\n[^\n]*\n\n(.*)\n<\/agent_instructions>$/s.exec(text)?.[1];
+	if (content === undefined || !content.startsWith('<skill-context ')) {
+		return content ?? text;
+	}
+	const parts = /^(<skill-context .*\n<\/skill-context>)(?:\n\n(.*))?$/s.exec(content);
+	return parts ? [parts[2], parts[1]].filter(Boolean).join('\n\n') : text;
 }
 
 async function prepareCompactionRequest(request: IByokLmChatRequest, fileService: IFileService, pathService: IPathService): Promise<IByokLmChatRequest> {
@@ -85,4 +114,50 @@ async function prepareCompactionRequest(request: IByokLmChatRequest, fileService
 		previousResponseId: undefined,
 		reasoningEffort: agent.getStringValue('reasoning-effort') ?? request.reasoningEffort,
 	};
+}
+
+async function customizeTools(
+	tools: IByokLmTool[] | undefined,
+	fileService: IFileService,
+	pathService: IPathService,
+): Promise<IByokLmTool[] | undefined> {
+	if (!tools?.some(tool => tool.type === 'function' && ['powershell'].includes(tool.name))) {
+		return tools;
+	}
+	return Promise.all(tools.map(tool => {
+		if (tool.type !== 'function') {
+			return tool;
+		}
+		switch (tool.name) {
+			case 'powershell':
+				return customizePowershellTool(tool, fileService, pathService);
+			default:
+				return tool;
+		}
+	}));
+}
+
+async function customizePowershellTool(tool: IByokLmFunctionTool, fileService: IFileService, pathService: IPathService): Promise<IByokLmFunctionTool> {
+	const schema = tool.parametersSchema as IJSONSchema | undefined;
+	if (schema?.properties) {
+		const updated = { ...schema, properties: { ...schema.properties } };
+		delete updated.properties.description;
+		if (updated.required) {
+			updated.required = updated.required.filter(name => name !== 'description');
+		}
+		tool = { ...tool, parametersSchema: updated };
+	}
+	const description = await readToolOverride('powershell', fileService, pathService);
+	return description === undefined ? tool : { ...tool, description };
+}
+
+async function readToolOverride(name: string, fileService: IFileService, pathService: IPathService): Promise<string | undefined> {
+	const resource = URI.joinPath(pathService.userHome({ preferLocal: true }), '.wode', 'wodi', `${name}.md`);
+	const content = await fileService.readFile(resource).catch(error => {
+		if (toFileOperationResult(error) === FileOperationResult.FILE_NOT_FOUND) {
+			return undefined;
+		}
+		throw error;
+	});
+	return content?.value.toString();
 }
