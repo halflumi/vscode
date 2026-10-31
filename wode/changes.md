@@ -52,6 +52,7 @@
 - Preserve agent selection across first send, chat switches, and agent-generated messages.
 - Keep session-list renames synchronized with the default chat title.
 - Fix history cleanup after checkpoint restore.
+- Fix history fork, including after compaction.
 - Distinguish foreground, subagent, and attached-terminal activity, with a terminal stop action.
 - Retry resumable transient Copilot failures once after 30 minutes.
 - Add `wode.chat.run` and `wode.sessions.run` for integration testing.

@@ -537,7 +537,17 @@ export class SessionDatabase implements ISessionDatabase {
 
 	getTurnEventId(turnId: string): Promise<string | undefined> {
 		return this._queueOperation(async db => {
-			const row = await dbGet(db, 'SELECT event_id FROM turns WHERE id = ?1 OR event_id = ?1 LIMIT 1', [turnId]);
+// WODE-START
+			const row = await dbGet(db,
+				`SELECT event_id FROM turns
+					WHERE rowid <= (
+						SELECT rowid FROM turns WHERE id = ?1 OR event_id = ?1 LIMIT 1
+					)
+					AND event_id IS NOT NULL
+					ORDER BY rowid DESC LIMIT 1`,
+				[turnId],
+			);
+// WODE-END
 			return row?.event_id as string | undefined ?? undefined;
 		});
 	}
@@ -550,15 +560,18 @@ export class SessionDatabase implements ISessionDatabase {
 			// fallback covers the case where the caller asks about a turn that
 			// was set up live (id=`request_xxx`) but is now being referenced
 			// via the SDK event id, or vice versa.
+// WODE-START
 			const row = await dbGet(
 				db,
 				`SELECT event_id FROM turns
 					WHERE rowid > (
 						SELECT rowid FROM turns WHERE id = ?1 OR event_id = ?1 LIMIT 1
 					)
+					AND event_id IS NOT NULL
 					ORDER BY rowid LIMIT 1`,
 				[turnId],
 			);
+// WODE-END
 			return row?.event_id as string | undefined ?? undefined;
 		});
 	}
@@ -1167,6 +1180,16 @@ export class SessionDatabase implements ISessionDatabase {
 			// file_edits.turn_id in any order without mid-statement violations.
 			// This pragma auto-resets after the transaction ends.
 			await dbExec(db, 'PRAGMA defer_foreign_keys = ON');
+// WODE-START
+			const wodeMapping = new Map(mapping);
+			for (const [oldId, newId] of mapping) {
+				const row = await dbGet(db, 'SELECT id FROM turns WHERE id = ?1 OR event_id = ?1 LIMIT 1', [oldId]);
+				if (row) {
+					wodeMapping.set(row.id as string, newId);
+				}
+			}
+			mapping = wodeMapping;
+// WODE-END
 			// Delete turns not present in the mapping (e.g. turns beyond
 			// the fork point). File edits cascade-delete via FK.
 			const oldIds = [...mapping.keys()];

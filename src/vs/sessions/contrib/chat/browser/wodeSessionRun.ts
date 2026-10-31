@@ -4,7 +4,9 @@ import { Event } from '../../../../base/common/event.js';
 import { DisposableStore } from '../../../../base/common/lifecycle.js';
 import { observableFromEvent, waitForState } from '../../../../base/common/observable.js';
 import { URI } from '../../../../base/common/uri.js';
-import { CommandsRegistry } from '../../../../platform/commands/common/commands.js';
+import { CommandsRegistry, ICommandService } from '../../../../platform/commands/common/commands.js';
+import { IChatWidgetService } from '../../../../workbench/contrib/chat/browser/chat.js';
+import { isRequestVM } from '../../../../workbench/contrib/chat/common/model/chatViewModel.js';
 import { IChatService } from '../../../../workbench/contrib/chat/common/chatService/chatService.js';
 import { ChatAgentLocation } from '../../../../workbench/contrib/chat/common/constants.js';
 import { ILanguageModelsService } from '../../../../workbench/contrib/chat/common/languageModels.js';
@@ -26,6 +28,7 @@ interface ISessionRunOptions {
 	model?: string;
 	agent?: string;
 	prompt?: string;
+	forkRequest?: number;
 }
 
 CommandsRegistry.registerCommand('wode.sessions.run', async (accessor, options: ISessionRunOptions) => {
@@ -52,6 +55,11 @@ CommandsRegistry.registerCommand('wode.sessions.run', async (accessor, options: 
 		throw new Error('wode.sessions.run requires a nonempty agent name.');
 	}
 
+	if (options.forkRequest !== undefined && (!Number.isInteger(options.forkRequest) || options.forkRequest < 2 || !options.session || !options.chat || options.newChat || options.prompt !== undefined)) {
+		throw new Error('Forking requires an existing session/chat, a request ordinal >= 2 and no prompt.');
+	}
+	const commands = accessor.get(ICommandService);
+	const widgets = accessor.get(IChatWidgetService);
 	const sessions = accessor.get(ISessionsService);
 	const management = accessor.get(ISessionsManagementService);
 	const providers = accessor.get(ISessionsProvidersService);
@@ -146,7 +154,7 @@ CommandsRegistry.registerCommand('wode.sessions.run', async (accessor, options: 
 		let chatResource: URI;
 		if (existing) {
 			session = existing;
-			const chat = options.newChat
+			let chat = options.newChat
 				? await wait(management.createNewChatInSession(session, { forceNew: true }))
 				: options.chat !== undefined
 					? session.chats.get().find(chat => chat.resource.toString() === options.chat)
@@ -156,6 +164,26 @@ CommandsRegistry.registerCommand('wode.sessions.run', async (accessor, options: 
 			}
 			chatResource = chat.resource;
 			await wait(sessions.openChat(session, chatResource));
+			if (options.forkRequest !== undefined) {
+				const widget = widgets.getWidgetBySessionResource(chatResource);
+				const request = widget?.viewModel?.getItems().filter(isRequestVM)[options.forkRequest - 1];
+				if (!request) {
+					throw new Error('Fork request is outside the visible transcript.');
+				}
+				await wait(commands.executeCommand('workbench.action.chat.forkConversation', request));
+				const active = sessions.activeSession.get();
+				const forkChat = active?.activeChat.get();
+				if (!active || !forkChat || forkChat.resource.toString() === chatResource.toString()) {
+					throw new Error('Fork did not open a new session/chat.');
+				}
+				const forkSession = management.getSession(active.resource);
+				if (!forkSession) {
+					throw new Error('Fork session is not registered.');
+				}
+				session = forkSession;
+				chat = forkChat;
+				chatResource = forkChat.resource;
+			}
 			if (options.agent !== undefined) {
 				await selectAgent(session, agent, true);
 			}

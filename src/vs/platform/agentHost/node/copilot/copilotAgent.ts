@@ -4769,16 +4769,23 @@ export class CopilotAgent extends Disposable implements IAgent {
 	 */
 	private async _forkSdkChat(client: CopilotClient, sourceEntry: CopilotAgentSession, turnId: string, targetDbDir: URI): Promise<{ sessionId: string; inheritedTurnId: string | undefined }> {
 		const sourceTurns = await sourceEntry.getMessages();
-		const sourceTurnIndex = sourceTurns.findIndex(turn => turn.id === turnId);
+// WODE-START
+		const sourceTurnEventId = await sourceEntry.getTurnEventId(turnId);
+		const sourceTurnIndex = sourceTurns.findIndex(turn => turn.id === turnId || turn.id === sourceTurnEventId);
 		if (sourceTurnIndex === -1) {
-			this._logService.warn(`[Copilot] fork: turn ${turnId} not found in source session ${sourceEntry.sessionId}; inheriting all ${sourceTurns.length} turns`);
+			throw new Error(`[Copilot] Cannot fork: turn ${turnId} not found in source session ${sourceEntry.sessionId}`);
 		}
-		const inheritedTurnIndex = sourceTurnIndex === -1 ? sourceTurns.length - 1 : sourceTurnIndex;
-		const inheritedTurnId = sourceTurns[inheritedTurnIndex]?.id;
+		const inheritedTurnId = sourceTurns[sourceTurnIndex].id;
+// WODE-END
 		// toEventId is exclusive; omitting it includes all events.
 		let toEventId: string | undefined;
 		try {
 			toEventId = await sourceEntry.getForkBoundaryEventId(turnId);
+// WODE-START
+			if (!toEventId && sourceTurnIndex < sourceTurns.length - 1) {
+				throw new Error('The next historical turn has no SDK event boundary');
+			}
+// WODE-END
 		} catch (err) {
 			throw new Error(`[Copilot] fork: failed to resolve fork boundary for turn ${turnId} in source session ${sourceEntry.sessionId} because ${getErrorMessage(err)}`);
 		}

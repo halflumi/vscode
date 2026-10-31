@@ -14,12 +14,14 @@ import { IAgentHostNewSessionFolderService } from '../agentSessions/agentHost/ag
 import { IAgentHostSessionWorkingDirectoryResolver } from '../agentSessions/agentHost/agentHostSessionWorkingDirectoryResolver.js';
 import { IAgentHostUntitledProvisionalSessionService } from '../agentSessions/agentHost/agentHostUntitledProvisionalSessionService.js';
 import { ChatViewPaneTarget, IChatWidgetService } from '../chat.js';
+import { isRequestVM } from '../../common/model/chatViewModel.js';
 
 interface IChatRunOptions {
 	modelSelector: { vendor: string; id: string };
 	agent?: string;
 	prompt?: string;
 	sessionResource?: string | null;
+	forkRequest?: number;
 }
 
 CommandsRegistry.registerCommand('wode.chat.run', async (accessor, options: IChatRunOptions) => {
@@ -30,6 +32,9 @@ CommandsRegistry.registerCommand('wode.chat.run', async (accessor, options: ICha
 	}
 	if (options.prompt !== undefined && !options.prompt.trim()) {
 		throw new Error('The prompt must be nonempty when supplied.');
+	}
+	if (options.forkRequest !== undefined && (!Number.isInteger(options.forkRequest) || options.forkRequest < 2 || !options.sessionResource || options.prompt !== undefined)) {
+		throw new Error('Forking requires an existing session, a request ordinal >= 2 and no prompt.');
 	}
 	const commands = accessor.get(ICommandService);
 	const widgets = accessor.get(IChatWidgetService);
@@ -67,6 +72,20 @@ CommandsRegistry.registerCommand('wode.chat.run', async (accessor, options: ICha
 			: widgets.openSession(sessionResource, ChatViewPaneTarget, { sessionTypeSelectionReason: 'explicitOverride' }));
 		if (!widget?.viewModel || getChatSessionType(widget.viewModel.sessionResource) !== selector.vendor) {
 			throw new Error(`Could not open chat harness: ${selector.vendor}.`);
+		}
+		if (options.forkRequest !== undefined) {
+			const request = widget.viewModel.getItems().filter(isRequestVM)[options.forkRequest - 1];
+			if (!request) {
+				throw new Error('Fork request is outside the visible transcript.');
+			}
+			widget.focusInput();
+			await wait(commands.executeCommand('workbench.action.chat.forkConversation', request));
+			const fork = widgets.lastFocusedWidget;
+			const resource = fork?.viewModel?.sessionResource;
+			if (!resource || resource.toString() === sessionResource.toString() || getChatSessionType(resource) !== selector.vendor) {
+				throw new Error('Fork did not open a new chat widget/model.');
+			}
+			return { sessionResource: resource.toString() };
 		}
 		disposables.add(widgets.onDidRemoveWidget(removed => {
 			if (removed === widget) {
