@@ -103,7 +103,7 @@ import { reportCopilotTodoStoreOperation } from './copilotTodoStoreTelemetry.js'
 import { ModelCallTurnCorrelation } from './modelCallTurnCorrelation.js';
 import { agentModelCallMetaKey, readAgentModelCallDiagnostics } from '../../common/meta/agentModelCallMeta.js';
 // WODE-START
-import { wodeGetRootIdleWork, wodeResolveTaskDefaultModel, wodeShouldSkipModelChange, wodeStopBackgroundTerminals } from './copilotAgentSessionWode.js';
+import { wodeGetRootIdleWork, wodeShouldSkipModelChange, wodeStopBackgroundTerminals } from './copilotAgentSessionWode.js';
 import type { WodeSessionWork } from '../../common/agentSessionWorkWode.js';
 import { WodeCopilotMcpInventory } from './copilotMcpInventoryWode.js';
 import { wodeIsHiddenSkillInvocation } from './copilotToolDisplay.js';
@@ -5160,9 +5160,6 @@ export class CopilotAgentSession extends Disposable {
 				const mode = this._getConfiguredAgentMode();
 				await Promise.all(filePaths.map(p => this._editTracker.trackEditStart(p, mode)));
 			}
-// WODE-START
-			return await wodeResolveTaskDefaultModel(this._wrapper.session, input);
-// WODE-END
 		} catch (error) {
 			this._logService.error(error, `[Copilot:${this.sessionId}] Failed in onPreToolUse: tool=${input.toolName}`);
 			throw error;

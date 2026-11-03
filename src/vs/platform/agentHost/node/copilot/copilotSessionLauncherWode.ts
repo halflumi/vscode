@@ -1,4 +1,15 @@
-import { SYSTEM_MESSAGE_SECTIONS, type SystemMessageConfig, type SystemMessageCustomizeConfig } from '@github/copilot-sdk';
+import { SYSTEM_MESSAGE_SECTIONS, type SystemMessageConfig, type SystemMessageCustomizeConfig, type CopilotSession } from '@github/copilot-sdk';
+
+export async function wodeConfigureSubagentModelDefaults(session: CopilotSession): Promise<void> {
+	const { agents } = await session.rpc.agent.list();
+	const defaults: Record<string, { model: string }> = {};
+	for (const agent of agents) {
+		if (agent.model?.startsWith('customendpoint/')) {
+			defaults[agent.id] = { model: agent.model };
+		}
+	}
+	await session.rpc.tools.updateSubagentSettings({ subagents: Object.keys(defaults).length ? { agents: defaults } : null });
+}
 
 export function wodePreserveSkillCatalog(config: SystemMessageConfig): SystemMessageConfig {
 	if (config.mode !== 'replace') {

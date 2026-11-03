@@ -50,7 +50,7 @@ import { CLIENT_TOOL_SEARCH_REFERENCE_NAME, agentHostModelSupportsToolSearch } f
 import { platformSessionSchema } from '../../common/agentHostSchema.js';
 import { wodeCopilotSessionSchema, wodeDefaultCompactionThreshold, type WodeCompactionThreshold } from '../../common/copilotCompactionWode.js';
 import { SessionConfigKey } from '../../common/sessionConfigKeys.js';
-import { wodePreserveSkillCatalog } from './copilotSessionLauncherWode.js';
+import { wodeConfigureSubagentModelDefaults, wodePreserveSkillCatalog } from './copilotSessionLauncherWode.js';
 // WODE-END
 
 export const ThinkingLevelConfigKey = 'thinkingLevel';
@@ -755,6 +755,7 @@ export class CopilotSessionLauncher implements ICopilotSessionLauncher {
 // WODE-START
 			// Keep SDK built-ins from bypassing AHP's published agent catalog.
 			await raw.rpc.options.update({ includedBuiltinAgents: [] });
+			await wodeConfigureSubagentModelDefaults(raw);
 // WODE-END
 		} catch (err) {
 			// Nothing owns `raw` until it is wrapped below, so a fail-closed launch has

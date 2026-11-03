@@ -74,7 +74,7 @@ function cleanSystemPrompt(text: string): string {
 }
 
 function cleanMainSystemPrompt(text: string): string {
-	const content = /^\s*<agent_instructions>\n[^\n]*\n\n(.*)\n<\/agent_instructions>$/s.exec(text)?.[1];
+	const content = /^\s*<agent_instructions>\n[^\n]*\n\n(.*)\n<\/agent_instructions>(?:\n\n<subagent_model_preferences>\n.*\n<\/subagent_model_preferences>)?$/s.exec(text)?.[1];
 	if (content === undefined || !content.startsWith('<skill-context ')) {
 		return content ?? text;
 	}
